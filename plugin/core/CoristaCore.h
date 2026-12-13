@@ -24,7 +24,7 @@
 
 namespace corista {
 
-constexpr const char* kCoristaVersion = "1.0.0";
+constexpr const char* kCoristaVersion = "1.0.1";
 struct JsonValue;
 
 struct Transport {

@@ -178,6 +178,21 @@ int main() {
         c.handle("{\"type\":\"undo\"}");
         c.waitIdle(20);
         ok(c.saveState().find("\"x\":1") == std::string::npos, "annulla riporta la nota tolta");
+        // tre note di fila, quella in mezzo tolta: Unisci fra la prima e la terza non deve farla tornare
+        std::vector<std::string> ids;
+        const std::string t = c.saveState();
+        JsonValue j; std::string e;
+        const size_t ob = t.find("\"notes\":["), cl = t.find(']', ob);
+        if (ob != std::string::npos && JsonValue::parse(t.substr(ob + 8, cl - ob - 7), j, e)) for (const JsonValue& x : j.arr) ids.push_back(std::to_string(int(x.number("id", 0))));
+        ok(ids.size() >= 3, "almeno tre note nel progetto", double(ids.size()));
+        if (ids.size() >= 3) {
+            c.handle("{\"type\":\"edit\",\"clip\":1,\"notes\":[{\"id\":" + ids[1] + ",\"m\":1,\"x\":1}]}");
+            c.waitIdle(20);
+            c.handle("{\"type\":\"merge\",\"clip\":1,\"ids\":[" + ids[0] + "," + ids[2] + "]}");
+            c.waitIdle(20);
+            const std::string u = c.saveState();
+            ok(u.find("\"x\":1") != std::string::npos && u.find("{\"id\":" + ids[2] + ",") != std::string::npos, "Unisci non riporta una nota tolta con Canc");
+        }
     }
     {   // accordi: cattura, riconoscimento, assistente, una nota sola ritoccata
         const std::vector<float> g = pluck(gstrum(), 6, fs);

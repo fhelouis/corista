@@ -1,4 +1,4 @@
-FCP PRECISION (mastering app, AU and VST3 plug-in)
+FCP CORISTA (pitch editor, app, AU and VST3 plug-in)
 Copyright (C) 2026 Feliciano Chiriaco — Feliciano Chiriaco Plugins (felicianochiriaco.it)
 
 OPEN SOURCE LICENSE — GNU AFFERO GENERAL PUBLIC LICENSE, VERSION 3 (AGPL-3.0-only)
@@ -10,26 +10,28 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 Affero General Public License in LICENSE.txt for more details.
 
-In short: you may use PRECISION (also for commercial releases), study, modify and share it.
+In short: you may use CORISTA (also for commercial releases), study, modify and share it.
 If you distribute a modified version, or let people use it over a network, you must publish its
 complete source code under the same license.
 
 PRICE: CORISTA is free. A donation of 20 € to MID SIDE APS is suggested: supporters no longer
-see the short support window when PRECISION opens. Donating does not unlock any function.
+see the short support window when CORISTA opens. Donating does not unlock any function.
 
 ADDITIONAL TERMS (section 7 of the AGPL)
 a) Attribution (section 7 b). Any work that uses, modifies or includes this program, or a part of
    it, must keep this notice and credit the author where users can see it (for example the About
    window, the credits, the documentation or the web page of the work), with this text or an
-   equivalent one:  "Based on PRECISION by Feliciano Chiriaco — felicianochiriaco.it"
-b) Names and logos (section 7 e). The names "PRECISION", "FCP" and "Feliciano Chiriaco Plugins"
+   equivalent one:  "Based on CORISTA by Feliciano Chiriaco — felicianochiriaco.it"
+b) Names and logos (section 7 e). The names "CORISTA", "FCP" and "Feliciano Chiriaco Plugins"
    and their logos are not licensed as trademarks: a modified version must not be presented as
    the original or as made by the author.
-c) No warranty on results (sections 15 and 16). Automatic mastering and genre recognition are
+c) No warranty on results (sections 15 and 16). Key detection and automatic tuning are
    suggestions: always check the result by ear. The author accepts no liability for lost files
    or projects, damage to equipment or hearing, or any other direct or indirect damage.
 
 THIRD-PARTY COMPONENTS
 - Steinberg VST3 SDK 3.8 (MIT license): see LICENSE-VST3SDK.txt. VST is a trademark of
   Steinberg Media Technologies GmbH.
-- YAMNet model weights by Google (Apache License 2.0): see LICENSE-YAMNET.txt.
+- Microsoft WebView2 SDK (BSD-3-Clause, Windows only): see LICENSE-WEBVIEW2.txt.
+- Electron (MIT license, with Chromium and Node.js under their own licenses), in the app.
+- miniaudio by David Reid (public domain or MIT No Attribution), in the Windows and Linux app.

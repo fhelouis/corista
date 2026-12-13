@@ -12,7 +12,7 @@ const PRICE = 20, PRICE_ALL = 30, NAG_S = 8;
 // impronta SHA-256 dell'email dell'autore (la stessa di PRECISION): l'autore e' sempre licenziato
 const OWNER_H = 'b4addd78e48686c38d096d9bbe0eb2fe59643d9ff2ea73c2535a062d78a8405c';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-let LIC = null, ACCOUNT = { email: '', valid: false }, VERSION = '1.0.0';
+let LIC = null, ACCOUNT = { email: '', valid: false }, VERSION = '1.0.1';
 
 // nel browser (prova senza plugin): stesse funzioni con localStorage
 const B = {
@@ -107,7 +107,7 @@ function donateURL(amount) {
 }
 function licStatus() {
   if (LIC && LIC.owner) return T('★ Licensed to the author', '★ Licenza dell\'autore');
-  if (LIC && LIC.licensed) return T('♥ Supporter — thank you!', '♥ Sostenitore — grazie!');
+  if (LIC && LIC.licensed) return LIC.label ? '♥ ' + LIC.label : T('♥ Supporter — thank you!', '♥ Sostenitore — grazie!');
   return H.app ? T('✓ Free · works completely (8-second wait when you start it)', '✓ Gratuito · funziona completamente (attesa di 8 secondi all\'avvio)')
     : T('✓ Free · works completely (8-second wait at each DAW start)', '✓ Gratuito · funziona completamente (attesa di 8 secondi a ogni avvio della DAW)');
 }
@@ -120,7 +120,7 @@ async function licCheck(email) {
   try { const t = await B.licensePost({ action: 'status', email, product: 'corista', version: 'CORISTA ' + VERSION }); j = t ? JSON.parse(t) : null; } catch (e) {}
   if (!j) return { ok: false, error: T('An internet connection is needed to check the donation (once).', 'Serve una connessione a internet per controllare la donazione (una volta sola).') };
   const ok = !!(j.ok && (j.donor || (Array.isArray(j.products) && j.products.includes('corista'))));
-  LIC = { email, licensed: ok, owner: false, checked: new Date().toISOString() }; saveLic();
+  LIC = { email, licensed: ok, label: ok ? String(j.label || '').replace(/[^A-Za-z0-9 ,-]/g, '').slice(0, 90) : '', owner: false, checked: new Date().toISOString() }; saveLic();
   return ok ? { ok: true, msg: T('♥ Thank you! The support window will not appear any more.', '♥ Grazie! La finestra di sostegno non comparirà più.') }
     : { ok: false, error: T('No donation found yet for this email: PayPal can take a few minutes. Donated with another email? Write to Feliciano.', 'Nessuna donazione trovata per questa email: PayPal può impiegare qualche minuto. Hai donato con un\'altra email? Scrivi a Feliciano.') };
 }
@@ -138,7 +138,7 @@ function showAbout() {
     <tr><th>${T('Status', 'Stato')}</th><td class="lst"></td></tr></table>
     <div class="lrow"><input type="email" class="lem" placeholder="${T('Email of your donation', 'Email della tua donazione')}" value="${esc((LIC && LIC.email) || ACCOUNT.email || '')}"><button class="chk">${T('CHECK', 'CONTROLLA')}</button><button class="don">♥ ${PRICE} €</button></div>
     <div class="lmsg"></div>
-    <div class="links"><a data-u="${SITE_URL}">${T('Website', 'Sito')}</a> · <a data-u="${SITE_URL}#source">${T('Download the source code', 'Scarica il codice sorgente')}</a></div>
+    <div class="links"><a data-u="${SITE_URL}">${T('Website', 'Sito')}</a> · <a data-u="https://felicianochiriaco.it/doc/${IT ? 'FCP-CORISTA_Manuale.pdf' : 'FCP-CORISTA_Manual.pdf'}">${T('Manual (PDF)', 'Manuale (PDF)')}</a> · <a data-u="${SITE_URL}#source">${T('Download the source code', 'Scarica il codice sorgente')}</a></div>
     <p class="dim">© 2026 Feliciano Chiriaco — Feliciano Chiriaco Plugins · MID SIDE APS<br>${T('Third-party components: Steinberg VST3 SDK (MIT), Microsoft WebView2 SDK on Windows (BSD-3). CORISTA is an original design: it is not affiliated with any other manufacturer.',
       'Componenti di terze parti: Steinberg VST3 SDK (MIT), Microsoft WebView2 SDK su Windows (BSD-3). CORISTA è un progetto originale e non è affiliato ad alcun altro produttore.')}</p>`;
   d.append(c);
@@ -192,6 +192,17 @@ function showNag() {
   });
 }
 
+// 13/12/2026: all'apertura il plugin chiede da solo se l'email e' di un supporter (prima serviva "Controlla" in Informazioni).
+// Scrive solo le risposte positive: senza rete, o dopo 4 secondi, resta tutto com'e'.
+async function autoSupporter() {
+  if (LIC && (LIC.owner || (LIC.licensed && LIC.label))) return;
+  const email = String((LIC && LIC.licensed && LIC.email) || ACCOUNT.email || '').trim().toLowerCase(); if (!email || !B.licensePost) return;
+  try {
+    const t = await Promise.race([B.licensePost({ action: 'status', email, product: 'corista', version: 'CORISTA ' + VERSION }), new Promise(r => setTimeout(r, 4000, ''))]), j = t ? JSON.parse(t) : null;
+    if (!j || !(j.ok && (j.donor || (Array.isArray(j.products) && j.products.includes('corista'))))) return;
+    LIC = { email, licensed: true, label: String(j.label || '').replace(/[^A-Za-z0-9 ,-]/g, '').slice(0, 90), owner: false, checked: new Date().toISOString() }; saveLic();
+  } catch (e) {}
+}
 // ---------------------------------------------------------------- avvio: prima l'email, poi il sostegno (se dovuto)
 (async () => {
   try { const t = await store('license'); if (t) LIC = JSON.parse(t); } catch (e) {}
@@ -201,6 +212,7 @@ function showNag() {
   brand.style.cursor = 'pointer'; brand.title = T('About CORISTA', 'Informazioni su CORISTA');
   brand.onclick = showAbout;
   await ensureAccount();
+  await autoSupporter();
   if (!(LIC && LIC.email) && isOwner(ACCOUNT.email)) { LIC = { email: ACCOUNT.email, licensed: true, owner: true, checked: new Date().toISOString() }; saveLic(); }
   let nagDue = !(LIC && LIC.licensed);
   if (nagDue) { try { nagDue = !(await B.nagState()); } catch (e) {} }

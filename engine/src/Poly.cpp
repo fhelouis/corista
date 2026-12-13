@@ -504,6 +504,7 @@ void addVoice(std::vector<std::vector<float>>& y, long A, long B, const Voice& v
             else ph[q] = ph[q - 1] + 0.5 * (fr[q] + fr[q - 1]) * double(hop) / fs;
         }
         const long q0 = std::max(0L, (A - oa) / hop), q1 = std::min(long(S) - 1, (B - oa) / hop + 1);
+        if (q0 >= q1) return;  // 13/12/2026: la nota finisce prima di A (o comincia dopo B): niente da scrivere, e at[q0] sarebbe fuori dal vettore (crash)
         for (size_t h = 0; h < H; ++h) {
             if (nw && fr[0] * v.ratio[h] > 0.47 * fs) break;
             const double amp = 2 * (nw ? G * g[h] : -1.0);

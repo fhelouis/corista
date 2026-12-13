@@ -1195,6 +1195,7 @@ void CoristaCore::handle(const std::string& json) {
                 c->notes[size_t(f)] = a;
                 c->notes.erase(std::remove_if(c->notes.begin(), c->notes.end(), [&](const Note& n) { return std::find(gone.begin(), gone.end(), n.id) != gone.end(); }), c->notes.end());
             } else {
+            for (long i = f; i <= l; ++i) if (c->notes[size_t(i)].gone) return;  // in mezzo c'e' una nota tolta con Canc: unendo tornerebbe a suonare
             for (long i = f; i < l; ++i) if (c->notes[size_t(i)].copy && std::fabs(c->notes[size_t(i) + 1].s - c->notes[size_t(i)].e) > 0.4) return;  // copie di punti diversi: non c'e' un suono unico
             pushUndo();
             Note a = c->notes[size_t(f)];

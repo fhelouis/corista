@@ -12,7 +12,7 @@ const PRICE = 20, PRICE_ALL = 30, NAG_S = 8;
 // impronta SHA-256 dell'email dell'autore (la stessa di PRECISION): l'autore e' sempre licenziato
 const OWNER_H = 'b4addd78e48686c38d096d9bbe0eb2fe59643d9ff2ea73c2535a062d78a8405c';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-let LIC = null, ACCOUNT = { email: '', valid: false }, VERSION = '1.0.1';
+let LIC = null, ACCOUNT = { email: '', valid: false }, VERSION = '1.0.2';
 
 // nel browser (prova senza plugin): stesse funzioni con localStorage
 const B = {
@@ -168,7 +168,7 @@ function showNag() {
     c.innerHTML = `<img class="nlogo" src="symbol.svg" alt=""><h2>${T('Thank you for using CORISTA', 'Grazie per usare CORISTA')}</h2>
       <p>${T('CORISTA is free and open source (AGPL-3.0). If it helps your music, support it with a donation to MID SIDE APS, the association that funds Feliciano Chiriaco Plugins.',
         'CORISTA è libero e open source (AGPL-3.0). Se ti aiuta con la tua musica, sostienilo con una donazione a MID SIDE APS, l\'associazione che finanzia Feliciano Chiriaco Plugins.')}</p>
-      <p><b>${T('Suggested donation: 20 €.', 'Donazione suggerita: 20 €.')}</b> ${T('All FCP software (VIXER, FLUID, PRECISION, CORISTA and the others): 30 € in all.', 'Tutti i software FCP (VIXER, FLUID, PRECISION, CORISTA e gli altri): 30 € in tutto.')}</p>
+      <p><b>${T('Suggested donation: 20 €.', 'Donazione suggerita: 20 €.')}</b> ${T('All FCP software (VIXER, FLUID, PRECISION, CORISTA and the others): 30 € in a single donation.', 'Tutti i software FCP (VIXER, FLUID, PRECISION, CORISTA e gli altri): 30 € con una sola donazione.')}</p>
       <p class="nfree">${H.app ? T('CORISTA is free and works completely. If you haven\'t donated, this window only asks you to wait 8 seconds when you start it.', 'CORISTA è gratuito e funziona completamente. Se non hai donato, questa finestra ti chiede solo di aspettare 8 secondi all\'avvio.') : T("CORISTA is free and works completely. If you haven't donated, this window only asks you to wait 8 seconds each time you open your DAW.", 'CORISTA è gratuito e funziona completamente. Se non hai donato, questa finestra ti chiede solo di aspettare 8 secondi ogni volta che apri la DAW.')}</p>
       <div class="ncount"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="nbg"/><circle cx="22" cy="22" r="19" class="nfg"/></svg><b>${NAG_S}</b></div>
       <div class="nbtns"><button class="don">♥ ${PRICE} € · CORISTA</button><button class="ghost all">♥ ${PRICE_ALL} € · ${T('All FCP', 'Tutto FCP')}</button><button class="ghost oth">${T('Another amount', 'Altro importo')}</button><button class="go" hidden>${T('Continue', 'Continua')}</button></div>
@@ -177,7 +177,8 @@ function showNag() {
     c.querySelector('.don').onclick = () => B.openUrl(donateURL(PRICE));
     c.querySelector('.all').onclick = () => B.openUrl(donateURL(PRICE_ALL));
     c.querySelector('.oth').onclick = () => B.openUrl(donateURL());
-    const close = () => { d.remove(); B.nagDone(); done(); };
+    const close = () => { if (!d.isConnected) return; d.remove(); B.nagDone(); done(); };
+    d.__close = close; // la risposta del server arrivata tardi (autoSupporter) chiude la finestra
     c.querySelector('.go').onclick = close;
     c.querySelector('.lnk').onclick = () => { close(); showAbout(); };
     let n = NAG_S;
@@ -192,16 +193,24 @@ function showNag() {
   });
 }
 
-// 13/12/2026: all'apertura il plugin chiede da solo se l'email e' di un supporter (prima serviva "Controlla" in Informazioni).
-// Scrive solo le risposte positive: senza rete, o dopo 4 secondi, resta tutto com'e'.
+// 13/12/2026: all'apertura CORISTA chiede da solo se l'email e' di un supporter (prima serviva "Controlla" in Informazioni).
+// Scrive solo le risposte positive: senza rete resta tutto com'e'. Chi ha gia' la scritta la ricontrolla in sottofondo, al massimo una volta
+// ogni 12 ore. Per gli altri si aspettano 4 secondi; se la risposta arriva dopo vale lo stesso e chiude la finestra di sostegno.
 async function autoSupporter() {
-  if (LIC && (LIC.owner || (LIC.licensed && LIC.label))) return;
+  if (LIC && LIC.owner) return;
+  const known = !!(LIC && LIC.licensed && LIC.label);
+  if (known && Math.abs(Date.now() - Date.parse(LIC.checked || 0)) < 12 * 3600e3) return;
   const email = String((LIC && LIC.licensed && LIC.email) || ACCOUNT.email || '').trim().toLowerCase(); if (!email || !B.licensePost) return;
-  try {
-    const t = await Promise.race([B.licensePost({ action: 'status', email, product: 'corista', version: 'CORISTA ' + VERSION }), new Promise(r => setTimeout(r, 4000, ''))]), j = t ? JSON.parse(t) : null;
-    if (!j || !(j.ok && (j.donor || (Array.isArray(j.products) && j.products.includes('corista'))))) return;
-    LIC = { email, licensed: true, label: String(j.label || '').replace(/[^A-Za-z0-9 ,-]/g, '').slice(0, 90), owner: false, checked: new Date().toISOString() }; saveLic();
-  } catch (e) {}
+  const ask = (async () => {
+    try {
+      const t = await B.licensePost({ action: 'status', email, product: 'corista', version: 'CORISTA ' + VERSION }), j = t ? JSON.parse(t) : null;
+      if (!j || !(j.ok && (j.donor || (Array.isArray(j.products) && j.products.includes('corista'))))) return;
+      const label = String(j.label || '').replace(/[^A-Za-z0-9 ,-]/g, '').slice(0, 90);
+      LIC = { email, licensed: true, label: label || (LIC && LIC.email === email && LIC.label) || '', owner: false, checked: new Date().toISOString() }; saveLic();
+      const nag = document.querySelector('.ovl.nag'); if (nag && nag.__close) nag.__close();
+    } catch (e) {}
+  })();
+  if (!known) await Promise.race([ask, new Promise(r => setTimeout(r, 4000))]);
 }
 // ---------------------------------------------------------------- avvio: prima l'email, poi il sostegno (se dovuto)
 (async () => {

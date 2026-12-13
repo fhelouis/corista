@@ -7,7 +7,7 @@
 # Copyright (C) 2026 Feliciano Chiriaco - AGPL-3.0-only
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:-1.0.1}"
+VERSION="${1:-1.0.2}"
 ARCH="${2:-}"
 if [ -z "$ARCH" ]; then "$0" "$VERSION" arm64; "$0" "$VERSION" x86_64; exit 0; fi
 case "$ARCH" in arm64) SUFFIX=-AppleSilicon; FARCH=arm64;; x86_64) SUFFIX=-Intel; FARCH=x64;; universal) SUFFIX=; FARCH=;; *) echo "architettura sconosciuta: $ARCH"; exit 1;; esac

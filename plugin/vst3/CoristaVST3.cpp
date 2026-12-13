@@ -403,5 +403,5 @@ private:
 
 BEGIN_FACTORY_DEF("FCP Plugins", "https://felicianochiriaco.it", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(kCoristaUid), PClassInfo::kManyInstances, kVstAudioEffectClass, "FCP CORISTA",
-           0, "Fx|Pitch Shift", "1.0.1", kVstVersionString, CoristaVst::create)
+           0, "Fx|Pitch Shift", "1.0.2", kVstVersionString, CoristaVst::create)
 END_FACTORY

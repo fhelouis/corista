@@ -32,7 +32,7 @@ and at https://www.gnu.org/licenses/agpl-3.0.html.
 You may use it for any purpose, also for commercial releases, without time limits and without
 blocked features. If you modify it and distribute it (or offer it over a network), you must
 release your changes under the same license and keep the credits to Feliciano Chiriaco Plugins.
-Donations are voluntary (10 €, every FCP software 30 €, to the association MID SIDE APS) and
+Donations are voluntary (20 €, every FCP software 30 €, to the association MID SIDE APS) and
 unlock nothing: they support the development and hide the support window.
 Third-party components keep their own licenses (texts inside the plug-in, Contents/Resources):
 VST3 SDK by Steinberg (MIT), WebView2 SDK by Microsoft (BSD-3, Windows only); in the app,

@@ -14,7 +14,7 @@ In short: you may use PRECISION (also for commercial releases), study, modify an
 If you distribute a modified version, or let people use it over a network, you must publish its
 complete source code under the same license.
 
-PRICE: PRECISION is free. A donation of 10 € to MID SIDE APS is suggested: supporters no longer
+PRICE: CORISTA is free. A donation of 20 € to MID SIDE APS is suggested: supporters no longer
 see the short support window when PRECISION opens. Donating does not unlock any function.
 
 ADDITIONAL TERMS (section 7 of the AGPL)

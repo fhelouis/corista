@@ -34,7 +34,7 @@ License versione 3 (AGPL-3.0-only). Testo completo: LICENSE.txt dentro il plugin
 Puoi usarlo per qualsiasi scopo, anche per uscite commerciali, senza limiti di tempo e senza
 funzioni bloccate. Se lo modifichi e lo distribuisci (o lo offri in rete), devi rilasciare le
 modifiche con la stessa licenza e mantenere i crediti a Feliciano Chiriaco Plugins.
-Le donazioni sono libere (10 €, tutti i software FCP 30 €, all'associazione MID SIDE APS) e non
+Le donazioni sono libere (20 €, tutti i software FCP 30 €, all'associazione MID SIDE APS) e non
 sbloccano niente: sostengono lo sviluppo e nascondono la finestra di sostegno.
 I componenti di terzi mantengono le loro licenze (testi dentro il plugin, Contents/Resources):
 VST3 SDK di Steinberg (MIT), WebView2 SDK di Microsoft (BSD-3, solo Windows); nell'app,

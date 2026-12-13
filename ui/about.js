@@ -1,6 +1,6 @@
 // FCP CORISTA - email obbligatoria, finestra About (licenza e donazione) e finestra di sostegno.
 // Stesso modello dell'ecosistema FCP (PRECISION extras.js / email.js): software libero AGPL-3.0, donazione suggerita
-// a MID SIDE APS (CORISTA 10 €, tutti i software FCP 30 €); chi ha donato non vede piu' la finestra di sostegno.
+// a MID SIDE APS (CORISTA 20 €, tutti i software FCP 30 €); chi ha donato non vede piu' la finestra di sostegno.
 // Senza un'email valida CORISTA non si usa (nel plugin: audio in bypass). Funzioni del ponte (WebEditor del plugin):
 //   H.account() -> {email, valid}   H.setAccount(email, lang) -> {ok, offline}   H.licensePost(obj) -> testo JSON
 //   H.openUrl(url)   H.info() -> {version}   H.nagState() -> gia' vista in questa sessione della DAW   H.nagDone()
@@ -8,7 +8,7 @@
 'use strict';
 const LIC_URL = 'https://script.google.com/macros/s/AKfycbzcNs9qtD67_cmCjNOPdhsZIZLbBZHByu_RTJFM9QLEScBsRMWdf1kpXIr1FefgTRA/exec';
 const SITE_URL = 'https://felicianochiriaco.it/software-corista.html';
-const PRICE = 10, PRICE_ALL = 30, NAG_S = 8;
+const PRICE = 20, PRICE_ALL = 30, NAG_S = 8;
 // impronta SHA-256 dell'email dell'autore (la stessa di PRECISION): l'autore e' sempre licenziato
 const OWNER_H = 'b4addd78e48686c38d096d9bbe0eb2fe59643d9ff2ea73c2535a062d78a8405c';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -168,11 +168,11 @@ function showNag() {
     c.innerHTML = `<img class="nlogo" src="symbol.svg" alt=""><h2>${T('Thank you for using CORISTA', 'Grazie per usare CORISTA')}</h2>
       <p>${T('CORISTA is free and open source (AGPL-3.0). If it helps your music, support it with a donation to MID SIDE APS, the association that funds Feliciano Chiriaco Plugins.',
         'CORISTA è libero e open source (AGPL-3.0). Se ti aiuta con la tua musica, sostienilo con una donazione a MID SIDE APS, l\'associazione che finanzia Feliciano Chiriaco Plugins.')}</p>
-      <p><b>${T('Suggested donation: 10 €.', 'Donazione suggerita: 10 €.')}</b> ${T('All FCP software (VIXER, FLUID, PRECISION, CORISTA and the others): 30 € in all.', 'Tutti i software FCP (VIXER, FLUID, PRECISION, CORISTA e gli altri): 30 € in tutto.')}</p>
+      <p><b>${T('Suggested donation: 20 €.', 'Donazione suggerita: 20 €.')}</b> ${T('All FCP software (VIXER, FLUID, PRECISION, CORISTA and the others): 30 € in all.', 'Tutti i software FCP (VIXER, FLUID, PRECISION, CORISTA e gli altri): 30 € in tutto.')}</p>
       <p class="nfree">${H.app ? T('CORISTA is free and works completely. If you haven\'t donated, this window only asks you to wait 8 seconds when you start it.', 'CORISTA è gratuito e funziona completamente. Se non hai donato, questa finestra ti chiede solo di aspettare 8 secondi all\'avvio.') : T("CORISTA is free and works completely. If you haven't donated, this window only asks you to wait 8 seconds each time you open your DAW.", 'CORISTA è gratuito e funziona completamente. Se non hai donato, questa finestra ti chiede solo di aspettare 8 secondi ogni volta che apri la DAW.')}</p>
       <div class="ncount"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="nbg"/><circle cx="22" cy="22" r="19" class="nfg"/></svg><b>${NAG_S}</b></div>
       <div class="nbtns"><button class="don">♥ ${PRICE} € · CORISTA</button><button class="ghost all">♥ ${PRICE_ALL} € · ${T('All FCP', 'Tutto FCP')}</button><button class="ghost oth">${T('Another amount', 'Altro importo')}</button><button class="go" hidden>${T('Continue', 'Continua')}</button></div>
-      <div class="nfoot">${T('With a donation of at least 10 € (same email you enter in About) this window no longer appears.', 'Con una donazione di almeno 10 € (con la stessa email che inserisci in Informazioni) questa finestra non compare più.')} <a class="lnk">${T('Already donated?', 'Hai già donato?')}</a></div>`;
+      <div class="nfoot">${T('With a donation of at least 20 € (same email you enter in About) this window no longer appears.', 'Con una donazione di almeno 20 € (con la stessa email che inserisci in Informazioni) questa finestra non compare più.')} <a class="lnk">${T('Already donated?', 'Hai già donato?')}</a></div>`;
     d.append(c);
     c.querySelector('.don').onclick = () => B.openUrl(donateURL(PRICE));
     c.querySelector('.all').onclick = () => B.openUrl(donateURL(PRICE_ALL));

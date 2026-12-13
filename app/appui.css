@@ -1,0 +1,7 @@
+/* FCP CORISTA · app autonoma: si aggiunge a ../ui/style.css. Niente CAPTURE, LIVE e Timing (servono la DAW). */
+#cap, #live, .lv, #knobs .kn:nth-child(6) { display: none !important; }
+header { flex-wrap: wrap; row-gap: 6px; }
+#aTime { align-self: center; min-width: 52px; font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--mist); }
+#aPlay.on, #aLoop.on { background: var(--co); color: #2A0E0A; border-color: var(--co2); }
+#aBig { pointer-events: auto; height: 40px; padding: 0 22px; font-size: 14px; border-color: var(--co); }
+@media (max-width: 1180px) { .brand div, .out span { display: none; } }

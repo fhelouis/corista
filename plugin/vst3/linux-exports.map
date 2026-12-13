@@ -1,0 +1,5 @@
+/* plugin VST3 per Linux: si esportano solo i simboli che la DAW cerca */
+{
+  global: GetPluginFactory; ModuleEntry; ModuleExit;
+  local: *;
+};

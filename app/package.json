@@ -1,0 +1,47 @@
+{
+  "name": "fcp-corista",
+  "productName": "FCP CORISTA",
+  "version": "1.0.0",
+  "description": "FCP CORISTA – Feliciano Chiriaco Plugins · pitch editor",
+  "author": "Feliciano Chiriaco",
+  "license": "AGPL-3.0-only",
+  "main": "main.js",
+  "build": {
+    "appId": "it.felicianochiriaco.corista",
+    "productName": "FCP CORISTA",
+    "electronVersion": "33.4.11",
+    "npmRebuild": false,
+    "afterPack": "scripts/adhoc-sign.js",
+    "files": ["main.js", "preload.js", "appui.js", "appui.css", "package.json"],
+    "extraResources": [
+      { "from": "../ui", "to": "ui" },
+      { "from": "build/icon.png", "to": "icon.png" },
+      { "from": "../LICENSE.txt", "to": "LICENSE.txt" }
+    ],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "fileAssociations": [
+      { "ext": "corista", "name": "CORISTA session", "role": "Editor" },
+      { "ext": ["wav", "aif", "aiff", "mp3", "m4a", "flac"], "name": "Audio", "role": "Viewer", "rank": "Alternate" }
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [{ "target": "dir" }],
+      "identity": null,
+      "icon": "build/icon.png",
+      "x64ArchFiles": "Contents/Resources/coristad",
+      "extraResources": [{ "from": "../build/coristad", "to": "coristad" }]
+    },
+    "win": {
+      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "extraResources": [{ "from": "../build/win-x64/coristad.exe", "to": "coristad.exe" }]
+    },
+    "linux": {
+      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "executableName": "fcp-corista",
+      "category": "AudioVideo",
+      "extraResources": [{ "from": "../build/linux-x64/coristad", "to": "coristad" }]
+    }
+  }
+}

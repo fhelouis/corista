@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FCP CORISTA</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- FCP CORISTA - editor di intonazione con assistente. La voce e' un nastro che scorre lungo l'altezza cantata e si
+     allarga col volume; sotto ogni nota c'e' il binario dell'altezza d'arrivo. A sinistra l'assistente, in basso i ritocchi.
+     Copyright (C) 2026 Feliciano Chiriaco - AGPL-3.0-only -->
+<div id="app">
+  <header>
+    <div class="brand"><img src="symbol.svg" alt=""><div><b>CORISTA</b><span>FELICIANO CHIRIACO PLUGINS</span></div></div>
+    <button id="cap"><i></i><span></span></button>
+    <button id="live" aria-pressed="false"><i></i><span>LIVE</span></button>
+    <div id="status"></div>
+    <div class="grp"><button id="undo" class="ic">&#8630;</button><button id="redo" class="ic">&#8631;</button></div>
+    <div class="seg" id="ab"><button data-v="0"></button><button data-v="1"></button></div>
+    <label class="out"><span>OUTPUT</span><input type="range" id="output" min="-24" max="12" step="0.1"><em id="outv"></em></label>
+    <div class="grp"><button id="lang" class="tx"></button><button id="helpb" class="ic">?</button></div>
+  </header>
+  <main>
+    <aside>
+      <section>
+        <h3 id="hKey"></h3>
+        <div class="keyrow"><select id="root"></select><select id="scale"></select></div>
+        <div id="keys"></div>
+        <div class="keyrow2"><button id="autokey" class="tx"></button><span id="keymsg"></span></div>
+        <button id="tuning"></button>
+      </section>
+      <section class="ai">
+        <h3 id="hAi"></h3>
+        <div class="seg three" id="style"><button data-k="natural"></button><button data-k="modern"></button><button data-k="hard"></button></div>
+        <div id="knobs"></div>
+        <button id="run"></button>
+      </section>
+      <section class="lv">
+        <h3 id="hLive">LIVE</h3>
+        <div class="seg three" id="lstyle"><button data-v="80"></button><button data-v="25"></button><button data-v="0"></button></div>
+        <div class="kn"><span>Speed</span><em></em><input type="range" id="speed" min="0" max="200" step="1" aria-label="Speed"></div>
+        <div class="kn"><span>Amount</span><em></em><input type="range" id="amount" min="0" max="100" step="1" aria-label="Amount"></div>
+        <p id="lmsg2"></p>
+      </section>
+      <section class="rep"><div id="report"></div><div id="check"><button class="ic" data-d="-1">&#9664;</button><span></span><button class="ic" data-d="1">&#9654;</button></div></section>
+    </aside>
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div id="empty"></div>
+      <div id="drop"></div>
+      <div id="warn"></div>
+      <div class="seg" id="mode"><button data-v="0"></button><button data-v="1"></button></div>
+      <div class="zoom"><button class="ic" id="zo">&minus;</button><button class="ic" id="zi">+</button><button class="tx" id="fit">FIT</button><button class="tx" id="follow"></button></div>
+    </div>
+  </main>
+  <canvas id="ov"></canvas>
+  <footer><div id="insp"></div></footer>
+</div>
+<div id="tip"></div>
+<script src="mock.js"></script>
+<script src="app.js"></script>
+<script src="editor.js"></script>
+<script src="about.js"></script>
+</body>
+</html>

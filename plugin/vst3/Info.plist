@@ -2,16 +2,27 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleExecutable</key><string>FCP CORISTA</string>
-	<key>CFBundleIdentifier</key><string>it.felicianochiriaco.corista.vst3</string>
-	<key>CFBundleName</key><string>FCP CORISTA</string>
-	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundlePackageType</key><string>BNDL</string>
-	<key>CFBundleSignature</key><string>????</string>
-	<key>CFBundleShortVersionString</key><string>1.0.2</string>
-	<key>CFBundleVersion</key><string>1.0.2</string>
-	<key>LSMinimumSystemVersion</key><string>11.0</string>
-	<key>NSHumanReadableCopyright</key><string>FCP Plugins · Feliciano Chiriaco</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>FCP CORISTA</string>
+	<key>CFBundleIdentifier</key>
+	<string>it.felicianochiriaco.corista.vst3</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>FCP CORISTA</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>1.1.0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>FCP Plugins · Feliciano Chiriaco</string>
 </dict>
 </plist>

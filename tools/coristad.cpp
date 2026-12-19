@@ -406,7 +406,7 @@ struct Service {
         bool first = true;
         for (const auto& t : takes()) {  // l'audio sta dentro la sessione: si riapre anche su un altro computer
             std::string data;
-            if (!slurp(account::dir() + "/Takes/" + t.first, data)) { fail("save", "the audio of the take is missing"); return; }
+            if (!slurp(core->takeFile(t.first), data)) { fail("save", "the audio of the take is missing"); return; }
             s += std::string(first ? "" : ",") + q(t.first) + ":\"" + b64(reinterpret_cast<const unsigned char*>(data.data()), data.size()) + "\"";
             first = false;
         }

@@ -14,6 +14,7 @@ int main(int c, char** v) {
     int root = -1;
     double shift = 0;
     int mode = -1;
+    std::string inst;  // bass cello viola violin guitar winds other
     double speed = 25;
     bool live = false, list = false, raw = false, follow = false;
     for (int i = 1; i < c; ++i) {
@@ -27,24 +28,30 @@ int main(int c, char** v) {
         else if (a == "--live") live = true;
         else if (a == "--speed") speed = std::atof(nx().c_str());
         else if (a == "--voice") mode = 0;
+        else if (a == "--instrument") inst = nx(), mode = 0;
         else if (a == "--chords") mode = 1;
         else if (a == "--follow-tuning") follow = true;
         else if (in.empty()) in = a;
         else out = a;
     }
-    if (in.empty()) { std::puts("corista IN.wav [OUT.wav] [--style natural|modern|hard] [--root N --scale KEY] [--shift S] [--follow-tuning] [--voice|--chords] [--live --speed MS] [--list]"); return 2; }
+    if (in.empty()) { std::puts("corista IN.wav [OUT.wav] [--style natural|modern|hard] [--root N --scale KEY] [--shift S] [--follow-tuning] [--voice|--instrument bass|cello|viola|violin|guitar|winds|other|--chords] [--live --speed MS] [--list]"); return 2; }
     WavData w;
     std::string err;
     if (!readWav(in, w, err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
     if (w.ch.size() > 2) w.ch.resize(2);
     auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     const double t0 = now();
-    const Track t = analysePitch(w.ch, w.sampleRate);
+    Track t = analyseFor(w.ch, w.sampleRate, inst);
     std::vector<Note> n;
     bool poly = mode == 1;
     if (poly) n = segmentPoly(w.ch, w.sampleRate);
-    else if (mode < 0) poly = looksPoly(w.ch, t, n);
-    if (!poly) n = segment(t);
+    else if (mode < 0) {  // prima lo strumento: le armoniche forti di un basso sembrano un accordo
+        inst = guessInstrument(w.ch, w.sampleRate, t);
+        if (inst != "bass") poly = looksPoly(w.ch, t, n);
+        if (poly) inst.clear();
+        if (!inst.empty()) t = analyseFor(w.ch, w.sampleRate, inst);
+    }
+    if (!poly) n = segmentFor(t, inst);
     for (size_t i = 0; i < n.size(); ++i) n[i].id = int(i) + 1;
     Voices vs;
     if (poly) {
@@ -58,7 +65,7 @@ int main(int c, char** v) {
     static const char* N[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     size_t vo = 0;
     for (float m : t.midi) vo += m > 0;
-    std::printf("%s: %.1f s, %zu note, con altezza %.0f%%, analisi %.2f s\n", poly ? "accordi" : "voce", double(w.frames()) / w.sampleRate, n.size(), 100.0 * double(vo) / double(t.frames()), t1 - t0);
+    std::printf("%s: %.1f s, %zu note, con altezza %.0f%%, analisi %.2f s\n", poly ? "accordi" : inst.empty() ? "voce" : inst.c_str(), double(w.frames()) / w.sampleRate, n.size(), 100.0 * double(vo) / double(t.frames()), t1 - t0);
     for (const auto& g : k) std::printf("  %s %s  %.0f%%  accordatura %+.0f cent\n", N[g.root], scaleInfo(g.scale).name, g.conf * 100, g.tuning);
     Scale sc;
     int si = k[0].scale;
@@ -68,7 +75,7 @@ int main(int c, char** v) {
     if (follow) sc.tuning = k[0].tuning;
     if (raw) for (auto& q : n) q.target += shift;
     else {
-        const AssistReport r = poly ? assistPoly(vs, n, sc, stylePreset(style)) : assist(t, n, sc, stylePreset(style));
+        const AssistReport r = poly ? assistPoly(vs, n, sc, stylePreset(style)) : assistFor(t, n, sc, stylePreset(style), inst);
         std::printf("corrette %d, lasciate %d, da controllare %d, fuori scala %d; scarto medio %.0f -> %.0f cent\n", r.moved, r.kept, r.doubt, r.chromatic, r.before, r.after);
     }
     if (list) for (const auto& q : n) std::printf("%3d %7.3f %7.3f  %6.2f -> %6.2f  %s%s\n", q.id, q.s, q.e, q.center, q.target, q.flags & fDoubt ? "?" : "", q.flags & fChromatic ? "#" : "");

@@ -42,7 +42,7 @@ const connect = () => H.onEvent(e => {
     S.got = true; layout();
   } else if (e.type === 'clip') {
     const fresh = ![...S.clips.values()].some(c => c.pitch);
-    S.clips.set(e.id, Object.assign(S.clips.get(e.id) || { notes: [] }, { id: e.id, start: e.start, len: e.len, hop: e.hop, pitch: i16(e.pitch), db: i8(e.db), ready: true, poly: !!e.poly }));
+    S.clips.set(e.id, Object.assign(S.clips.get(e.id) || { notes: [] }, { id: e.id, start: e.start, len: e.len, hop: e.hop, pitch: i16(e.pitch), db: i8(e.db), ready: true, poly: !!e.poly, inst: e.inst || '' }));
     if (fresh || S.justCaptured) { S.justCaptured = false; V.want = e.id; }
   } else if (e.type === 'notes') {
     const c = S.clips.get(e.id);
@@ -63,6 +63,7 @@ const connect = () => H.onEvent(e => {
   else if (e.type === 't') { V.clock(e); S.t = e; if (S.p.live > 0.5) V.live(e); S.tAt = performance.now(); warn(); if (!S.st.armed !== !S.lastArm) { S.lastArm = S.st.armed; } status(); }
   else if (e.type === 'params') { Object.assign(S.p, e.values); head(); liveUi(); }
   else if (e.type === 'scales') { S.scales = e.scales; side(); }
+  else if (e.type === 'project') { S.proj = e; insp(); warn(); }
   else if (e.type === 'exported') { S.msg = e.ok ? T('Saved: ', 'Salvato: ') + e.path : T('Nothing to export yet.', 'Non c\'è ancora niente da esportare.'); S.msgT = Date.now() + 9000; status(); }
   V.dirty = true;
 });
@@ -94,10 +95,41 @@ function status() {
 }
 function warn() {
   const miss = [...S.clips.values()].some(c => c.missing), w = $('#warn');
-  const m = S.t.locked ? T('Enter your email to use CORISTA.', 'Inserisci la tua email per usare CORISTA.') : S.t.play && S.t.changed && S.p.active > 0.5 ? T('The track has changed since the capture: capture this part again.', 'La traccia è cambiata dopo la cattura: cattura di nuovo questa parte.')
-    : miss ? T('The audio of a take is missing on this computer: capture it again.', 'Su questo computer manca l\'audio di una ripresa: catturala di nuovo.') : '';
-  w.style.display = m ? 'block' : 'none'; w.textContent = m;
+  const m = S.t.locked ? esc(T('Enter your email to use CORISTA.', 'Inserisci la tua email per usare CORISTA.')) : S.t.play && S.t.changed && S.p.active > 0.5 ? esc(T('The track has changed since the capture: capture this part again.', 'La traccia è cambiata dopo la cattura: cattura di nuovo questa parte.'))
+    : miss ? esc(T('The audio of a take is missing on this computer. It is in the CORISTA folder of the project: if you received the project, show me where it is.', 'Su questo computer manca l\'audio di una ripresa. Sta nella cartella CORISTA del progetto: se hai ricevuto il progetto, dimmi dov\'è.')) +
+      (H.pickFolder ? ` <button class="tx" data-x="plocate">${T('Find the takes…', 'Trova le riprese…')}</button>` : '') : '';
+  if (w.dataset.m === m) return;
+  w.dataset.m = m; w.style.display = m ? 'block' : 'none'; w.innerHTML = m;
 }
+$('#warn').addEventListener('click', e => act(e.target.dataset.x));
+// dove CORISTA tiene riprese e MIDI: nel progetto della DAW, cosi' chi riceve il progetto ha anche questo lavoro
+const short = p => { const a = String(p).split('/').filter(Boolean); return (a.length > 4 ? '…/' : '/') + a.slice(-4).join('/'); };
+// riga in fondo: dove stanno riprese e MIDI, e i tasti in fila con l'icona; passandoci sopra si legge cosa fanno
+const IC = {
+  wav: '<path d="M2 8h1.5M5 5v6M8 2.5v11M11 5v6M13.5 8H14"/>',
+  midi: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5.5 3v6M8 3v6M10.5 3v6"/>',
+  show: '<path d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3a1 1 0 0 0-1 1Z"/>',
+  set: '<path d="M2 4.5V12a1 1 0 0 0 1 1h4M2 4.5a1 1 0 0 1 1-1h3.5L8 5h5a1 1 0 0 1 1 1v1.5"/><path d="m9.5 13.5 4-4-1.5-1.5-4 4V13.5Z"/>',
+  auto: '<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5"/>',
+};
+const ib = (x, ic, t, tip) => `<button class="tx ib" data-x="${x}" data-tip="${esc(tip)}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg>${t}</button>`;
+function footHtml() {
+  const p = S.proj, plug = p && p.plugin, here = plug && p.dir;
+  const wav = ib('wav', 'wav', 'WAV', here ? T('Export the tuned part as a WAV file, into the Export folder of the project', 'Esporta la parte intonata come file WAV, nella cartella Export del progetto') : T('Export the tuned part as a WAV file', 'Esporta la parte intonata come file WAV'));
+  const midi = ib('midi', 'midi', 'MIDI', here ? T('Export the notes as a MIDI file, into the MIDI folder of the project (the automatic MIDI there already follows every edit)', 'Esporta le note come file MIDI, nella cartella MIDI del progetto (lì il MIDI automatico segue già ogni ritocco)') : T('Export the notes as a MIDI file', 'Esporta le note come file MIDI'));
+  let txt = '', more = '';
+  if (plug) {
+    const show = ib('preveal', 'show', T('Show', 'Mostra'), here ? T('Open the folder where CORISTA keeps the takes and MIDI of this project', 'Apre la cartella dove CORISTA tiene riprese e MIDI di questo progetto') : T('Open the CORISTA data folder, where the takes wait until the project is saved', 'Apre la cartella di CORISTA, dove le riprese aspettano che il progetto sia salvato'));
+    const pick = H.pickFolder ? ib('pset', 'set', here ? T('Change…', 'Cambia…') : T('Choose…', 'Scegli…'), here ? T('Choose another folder (or the project file) for takes and MIDI', 'Scegli tu un\'altra cartella (o il file del progetto) per riprese e MIDI') : T('The project is not saved yet: choose where to keep takes and MIDI', 'Il progetto non è ancora salvato: scegli tu dove tenere riprese e MIDI')) : '';
+    const auto = here && p.manual ? ib('pauto', 'auto', T('Automatic', 'Automatica'), T('Go back to the folder CORISTA finds by itself in the project', 'Torna alla cartella che CORISTA trova da solo nel progetto')) : '';
+    more = show + pick + auto;
+    txt = here ? `<span title="${esc(p.dir)}">${esc(T('Takes and MIDI in the project', 'Riprese e MIDI nel progetto'))}${p.manual ? esc(T(' (chosen by you)', ' (scelta da te)')) : ''}: <b>${esc(short(p.dir))}</b></span>`
+      : `<span>${esc(p.daw === 'logic' ? T('Logic does not tell plugins where the project is: save it (Cmd+S) and CORISTA finds it. Until then takes and MIDI wait in the CORISTA data folder.', 'Logic non dice ai plugin dove sta il progetto: salvalo (Cmd+S) e CORISTA lo trova. Fino ad allora riprese e MIDI aspettano nella cartella di CORISTA.')
+        : T('Project not saved yet (or not found): takes and MIDI wait in the CORISTA data folder and move into the project once you save it.', 'Progetto non ancora salvato (o non trovato): riprese e MIDI aspettano nella cartella di CORISTA e passano nel progetto appena lo salvi.'))}</span>`;
+  }
+  return `<div class="proj">${txt || '<span></span>'}<div class="row4">${wav}${midi}${more}</div></div>`;
+}
+const pickDir = t => H.pickFolder ? H.pickFolder(t) : Promise.resolve(null);
 $('#cap').onclick = () => send({ type: 'capture', on: !S.st.armed });
 $('#undo').onclick = () => send({ type: 'undo' }); $('#redo').onclick = () => send({ type: 'redo' });
 $('#ab').onclick = e => { const v = e.target.dataset.v; if (v != null) { S.p.active = +v; send({ type: 'set', id: 'active', value: +v }); head(); } };
@@ -120,13 +152,36 @@ $('#live').onclick = () => { send({ type: 'begin', id: 'live' }); setP('live', S
 $('#lstyle').onclick = e => { const v = e.target.dataset.v; if (v != null) setP('speed', +v); };
 for (const id of ['speed', 'amount']) { const i = $('#' + id); i.oninput = () => setP(id, +i.value); i.onpointerdown = () => send({ type: 'begin', id }); i.onpointerup = () => send({ type: 'end', id }); i.ondblclick = () => setP(id, id === 'speed' ? 25 : 100); }
 
-// ---------------------------------------------------------------- voce o accordi: vale per la ripresa che si sta guardando
+// ---------------------------------------------------------------- voce, strumento o accordi: vale per la ripresa che si sta guardando
+// strumento: l'analisi va fino al Si grave del contrabbasso (31 Hz) o al Mi acuto del violino, e si sposta solo il centro
+// della nota: vibrato, bending, glissati e portamenti restano come sono stati suonati
+const INST = [['bass', 'Double bass, bass guitar', 'Contrabbasso, basso', 'Bass', 'Basso'], ['cello', 'Cello', 'Violoncello', 'Cello', 'Cello'], ['viola', 'Viola', 'Viola', 'Viola', 'Viola'],
+  ['violin', 'Violin', 'Violino', 'Violin', 'Violino'], ['guitar', 'Guitar', 'Chitarra', 'Guitar', 'Chitarra'], ['winds', 'Winds and brass', 'Fiati e ottoni', 'Winds', 'Fiati'],
+  ['other', 'Other instrument', 'Altro strumento', 'Other', 'Altro']];
+const instName = k => { const i = INST.find(x => x[0] === k); return i ? T(i[3], i[4]) : ''; };  // nome corto, per il tasto
 function modeUi() {
-  const c = V.current(), m = $('#mode'); m.style.display = c && c.pitch ? 'flex' : 'none'; if (!c) return;
-  const b = m.children; b[0].textContent = T('Voice', 'Voce'); b[1].textContent = T('Chords', 'Accordi'); b[0].className = c.poly ? '' : 'on'; b[1].className = c.poly ? 'on' : '';
+  const c = V.current(), m = $('#mode'); m.style.display = c && c.pitch ? 'flex' : 'none'; if (!c) { instMenu(false); return; }
+  const b = m.children, inst = !c.poly && c.inst;
+  b[0].textContent = T('Voice', 'Voce'); b[1].textContent = (inst ? instName(c.inst) : T('Instrument', 'Strumento')) + ' ▾'; b[2].textContent = T('Chords', 'Accordi');
+  b[0].className = !c.poly && !inst ? 'on' : ''; b[1].className = inst ? 'on' : ''; b[2].className = c.poly ? 'on' : '';
 }
-$('#mode').onclick = e => { const v = e.target.dataset.v, c = V.current(); if (v != null && c && !!c.poly !== (v === '1')) { S.sel.clear(); send({ type: 'mode', clip: c.id, poly: v === '1' }); S.justCaptured = false; } };
-$('#mode').onpointerover = () => showTip(T('One note at a time, or several notes together', 'Una nota per volta, o più note insieme'), $('#mode')); $('#mode').onpointerleave = () => hideTip();
+function instMenu(on) {
+  const d = $('#instm'), c = V.current();
+  if (!on || !c) { d.classList.remove('on'); return; }
+  const cur = !c.poly && c.inst, auto = c.want === -1;
+  d.innerHTML = `<button data-i="" class="${auto ? 'on' : ''}">${T('Automatic', 'Automatico')}<small>${T('CORISTA recognises it', 'lo riconosce CORISTA')}</small></button><hr>`
+    + INST.map(x => `<button data-i="${x[0]}" class="${!auto && cur === x[0] ? 'on' : ''}">${T(x[1], x[2])}</button>`).join('');
+  d.classList.add('on');
+}
+const setMode = (c, m) => { S.sel.clear(); instMenu(false); send(Object.assign({ type: 'mode', clip: c.id }, m)); S.justCaptured = false; };
+$('#mode').onclick = e => {
+  const v = e.target.dataset.v, c = V.current(); if (v == null || !c) return;
+  if (v === 'i') return instMenu(!$('#instm').classList.contains('on'));
+  if (v === '1' ? !c.poly : c.poly || c.inst || c.want !== 0) setMode(c, v === '1' ? { poly: true } : { inst: '' });
+};
+$('#instm').onclick = e => { const b = e.target.closest('button'), c = V.current(); if (!b || !c) return; const k = b.dataset.i; if (k) setMode(c, { inst: k }); else setMode(c, { auto: true }); };
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#instm, #mode')) instMenu(false); });
+$('#mode').onpointerover = e => showTip(e.target.dataset.v === 'i' ? T('Double bass, violin, guitar…: only the centre of each note moves, vibrato, bends and slides stay as played', 'Contrabbasso, violino, chitarra…: si sposta solo il centro della nota, vibrato, bending e glissati restano come suonati') : T('One note at a time, an instrument, or several notes together', 'Una nota per volta, uno strumento, o più note insieme'), $('#mode')); $('#mode').onpointerleave = () => hideTip();
 
 // ---------------------------------------------------------------- assistente
 const KN = [['strength', 'Strength', 0, 1, v => Math.round(v * 100) + ' %', () => T('How close each note gets to the scale', 'Quanto ogni nota si avvicina alla scala')],
@@ -157,8 +212,9 @@ function side() {
   if (lv && !g && !k.known) $('#keymsg').textContent = T('Nearest semitone until you choose a key. Sing a few seconds and I suggest one.', 'Semitono più vicino finché non scegli la tonalità. Canta qualche secondo e te la propongo.');
   const gt = g ? Math.round(g.tuning || 0) : 0, tb = $('#tuning'), on = Math.abs(k.tuning) > 0.5;
   tb.style.display = on || Math.abs(gt) >= 12 ? 'block' : 'none';
-  tb.textContent = on ? T(`Following the voice at ${k.tuning > 0 ? '+' : ''}${Math.round(k.tuning)} cents. Back to 440 Hz`, `Seguo la voce a ${k.tuning > 0 ? '+' : ''}${Math.round(k.tuning)} centesimi. Torna a 440 Hz`)
-    : T(`The whole voice sits ${gt > 0 ? '+' : ''}${gt} cents off 440 Hz. Follow it instead`, `Tutta la voce sta a ${gt > 0 ? '+' : ''}${gt} centesimi da 440 Hz. Segui la voce`);
+  const cc = V.current(), part = cc && (cc.poly || cc.inst), kt = `${k.tuning > 0 ? '+' : ''}${Math.round(k.tuning)}`, gs = `${gt > 0 ? '+' : ''}${gt}`;  // strumento o accordi: non e' una voce
+  tb.textContent = on ? (part ? T(`Following the part's tuning at ${kt} cents. Back to 440 Hz`, `Seguo l'accordatura della parte a ${kt} centesimi. Torna a 440 Hz`) : T(`Following the voice at ${kt} cents. Back to 440 Hz`, `Seguo la voce a ${kt} centesimi. Torna a 440 Hz`))
+    : part ? T(`The whole part sits ${gs} cents off 440 Hz. Follow its tuning instead`, `Tutta la parte sta a ${gs} centesimi da 440 Hz. Segui la sua accordatura`) : T(`The whole voice sits ${gs} cents off 440 Hz. Follow it instead`, `Tutta la voce sta a ${gs} centesimi da 440 Hz. Segui la voce`);
   tb.onclick = () => send({ type: 'key', tuning: on ? 0 : gt });
   const nm = { natural: T('Natural', 'Naturale'), modern: T('Modern', 'Moderno'), hard: 'Hard' };
   for (const b of $('#style').children) { b.textContent = nm[b.dataset.k]; b.className = b.dataset.k === S.st.style.key ? 'on' : ''; }
@@ -192,7 +248,7 @@ function insp() {
   if (!l.length) {
     inspKey = ''; box.innerHTML = `<div class="legend"><span><i style="background:var(--ivory)"></i>${T('as sung', 'come cantata')}</span><span><i style="background:var(--co)"></i>${T('tuned by the assistant', 'intonata dall\'assistente')}</span><span><i style="background:var(--li)"></i>${T('yours: the assistant leaves it alone', 'tua: l\'assistente non la tocca')}</span><span><i style="background:var(--am)"></i>${T('to check', 'da controllare')}</span>
       <span>${V.current() && V.current().poly ? T('Every note of the chord moves on its own. Double-click an empty spot to add a note the assistant missed, Delete to remove one that is not there.', 'Ogni nota dell\'accordo si muove da sola. Doppio clic nel vuoto: aggiungi una nota sfuggita. Canc: togli una nota che non c\'è.') : T('Drag a note up or down to tune it, its ends to change timing. Double-click to snap it.', 'Trascina una nota in su o in giù per intonarla, i bordi per il tempo. Doppio clic: sulla scala.')}</span></div>
-      <div class="acts"><button class="tx" data-x="wav">${T('Export WAV', 'Esporta WAV')}</button><button class="tx" data-x="midi">${T('Export MIDI', 'Esporta MIDI')}</button></div>`;
+      ` + footHtml();
     return;
   }
   const n = l[0].n, one = l.length === 1, k = l.map(x => key(x.c.id, x.n.id)).join() + IT;
@@ -219,6 +275,10 @@ $('#insp').addEventListener('click', e => act(e.target.dataset.x));
 function act(x) {
   const l = selected();
   if (x === 'wav' || x === 'midi') return send({ type: 'export', kind: x });
+  if (x === 'preveal') return send({ type: 'project', action: 'reveal' });
+  if (x === 'pauto') return send({ type: 'project', action: 'auto' });
+  if (x === 'pset') return pickDir(T('Choose the project folder (or the project file): CORISTA will keep takes and MIDI there', 'Scegli la cartella del progetto (o il file del progetto): CORISTA ci terrà riprese e MIDI')).then(d => { if (d) send({ type: 'project', action: 'set', dir: d }); });
+  if (x === 'plocate') return pickDir(T('Choose the folder of the project you received: CORISTA looks for its takes inside', 'Scegli la cartella del progetto che hai ricevuto: CORISTA ci cerca le sue riprese')).then(d => { if (d) send({ type: 'project', action: 'locate', dir: d }); });
   if (!l.length) return;
   if (x === 'play') V.listen(l);
   else if (x === 'snap') { edit(l, n => ({ t: nearestInScale(n.t) })); V.listenSoon(l); }
@@ -234,7 +294,11 @@ function act(x) {
 
 // ---------------------------------------------------------------- varie
 function showTip(t, at) { const d = $('#tip'), r = at.getBoundingClientRect(); d.textContent = t; d.style.display = 'block'; d.style.left = clamp(r.right + 8, 6, innerWidth - d.offsetWidth - 6) + 'px'; d.style.top = clamp(r.top, 6, innerHeight - d.offsetHeight - 6) + 'px'; }
-function hideTip() { $('#tip').style.display = 'none'; }
+function hideTip() { const d = $('#tip'); d.style.display = 'none'; d.classList.remove('up'); }
+// spiegazione sopra il tasto, che puo' andare a capo (i tasti in fondo alla finestra)
+function tipAbove(t, at) { const d = $('#tip'), r = at.getBoundingClientRect(); d.textContent = t; d.classList.add('up'); d.style.display = 'block'; d.style.left = clamp(r.left + r.width / 2 - d.offsetWidth / 2, 6, innerWidth - d.offsetWidth - 6) + 'px'; d.style.top = Math.max(6, r.top - d.offsetHeight - 8) + 'px'; }
+document.addEventListener('pointerover', e => { const b = e.target.closest && e.target.closest('[data-tip]'); if (b) tipAbove(b.dataset.tip, b); });
+document.addEventListener('pointerout', e => { const b = e.target.closest && e.target.closest('[data-tip]'); if (b && !b.contains(e.relatedTarget)) hideTip(); });
 function layout() {
   const e = $('#empty'), has = [...S.clips.values()].some(c => c.ready || c.pitch);
   e.style.display = has ? 'none' : 'flex';
@@ -257,5 +321,9 @@ addEventListener('click', e => { const b = e.detail > 0 && !document.querySelect
 $('#helpb').onclick = () => {
   const d = el('div', 'ovl'), c = el('div', 'acard keys', `<button class="x">✕</button><h2>${T('Shortcuts', 'Scorciatoie')}</h2><table>${HELP().map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</table>`);
   d.append(c); document.body.append(d); c.querySelector('.x').onclick = () => d.remove(); d.onpointerdown = e => { if (e.target === d) d.remove(); };
+  if (window.FCPGuide) {  // la guida a riquadri della prima apertura (guide.js)
+    const g = el('button', 'tx', T('Open the guide', 'Apri la guida')); g.style.marginTop = '12px';
+    g.onclick = () => { d.remove(); FCPGuide.open(); }; c.append(g);
+  }
 };
 function all() { document.documentElement.lang = IT ? 'it' : 'en'; inspKey = ''; side(); insp(); liveUi(); if (window.V) V.dirty = true; }

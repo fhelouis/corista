@@ -44,7 +44,14 @@ double median(std::vector<double> v) {
 }
 }  // namespace
 
-Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>& progress) {
+Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>& progress) { return analysePitch(a, fs, progress, kFmin, kFmax); }
+
+// fmin, fmax: estensione dello strumento. La voce (60..1150 Hz) resta come e' sempre stata; per gli strumenti la
+// decimazione segue la nota piu' acuta e la finestra la piu' grave (almeno 2,3 periodi: il contrabbasso a 31 Hz vuole 75 ms)
+Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>& progress, double fmin, double fmax) {
+    const bool voice = fmin == kFmin && fmax == kFmax;
+    fmin = std::clamp(fmin, 25.0, 1000.0);
+    fmax = std::clamp(fmax, fmin * 2, 4500.0);
     Track t;
     t.fs = fs;
     t.hop = std::max(1, int(std::lround(fs * 0.005)));
@@ -52,11 +59,13 @@ Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>&
     const size_t n = a[0].size();
     std::vector<float> x(a[0]);
     if (a.size() > 1) for (size_t i = 0; i < n; ++i) x[i] = 0.5f * (x[i] + a[1][i]);
-    const int D = std::max(1, int(fs / 22000));
+    // strumenti: almeno 16 campioni per periodo sulla nota piu' acuta, se no col vibrato il periodo cade fra due campioni,
+    // la differenza sale e vince l'ottava sotto (violino sopra i 1500 Hz)
+    const int D = voice ? std::max(1, int(fs / 22000)) : std::max(1, int(fs / std::max(8000.0, 16 * fmax)));
     const std::vector<float> d = decimate(x, D);
     const double dfs = fs / D;
     const long dn = long(d.size());
-    const int lagMax = int(dfs / kFmin) + 2, lagMin = std::max(2, int(dfs / kFmax)), W = int(dfs * 0.026);
+    const int lagMax = int(dfs / fmin) + 2, lagMin = std::max(2, int(dfs / fmax)), W = int(dfs * (voice ? 0.026 : std::max(0.026, 2.3 / fmin)));
     const size_t F = n / size_t(t.hop) + 1;
     t.midi.assign(F, 0.f);
     t.db.assign(F, -120.f);
@@ -66,8 +75,8 @@ Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>&
     std::vector<float> diff(size_t(lagMax) + 2), buf(size_t(W + lagMax + 2));
     for (size_t f = 0; f < F; ++f) {
         if (progress && f % 400 == 0 && !progress(0.9 * double(f) / double(F))) return t;
-        {   // livello su 20 ms
-            const long c = long(f) * t.hop, h = long(fs * 0.01);
+        {   // livello su 20 ms (strumenti: almeno un periodo della nota piu' grave, se no a 31 Hz il livello pulsa)
+            const long c = long(f) * t.hop, h = long(fs * (voice ? 0.01 : std::max(0.01, 0.5 / fmin)));
             double e = 0;
             long m = 0;
             for (long i = std::max(0L, c - h); i < std::min(long(n), c + h); ++i, ++m) e += double(x[size_t(i)]) * x[size_t(i)];
@@ -107,6 +116,12 @@ Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>&
                 if (x1.cost < c[w].cost) c[w] = x1;
             }
         }
+        // strumenti: con la finestra lunga delle note gravi il periodo doppio vale quasi quanto quello giusto (attacco di
+        // una corda pizzicata): se l'ottava sopra c'e' ed e' buona quasi uguale, l'ottava sotto paga
+        if (!voice)
+            for (int i = 0; i < nc; ++i)
+                for (int j = 0; j < nc; ++j)
+                    if (std::fabs(c[j].midi - c[i].midi - 12) < 0.5f && c[j].cost < c[i].cost + 0.15f) { c[i].cost += 0.15f; break; }
     }
     // Viterbi: candidati + stato "senza altezza"
     const int S = kCand + 1;
@@ -183,7 +198,11 @@ void measure(const Track& t, Note& n) {
     if (n.target == old) n.target = n.center;
 }
 
-std::vector<Note> segment(const Track& t) {
+std::vector<Note> segment(const Track& t) { return segmentCurve(t, t.midi, false, measure); }
+
+// p0: curva su cui si cercano i cambi di nota (per gli strumenti senza il vibrato); plucked: corde pizzicate o percosse,
+// ogni attacco (salita forte del livello) e' una nota nuova anche sulla stessa altezza
+std::vector<Note> segmentCurve(const Track& t, const std::vector<float>& p0, bool plucked, void (*meas)(const Track&, Note&)) {
     std::vector<Note> out;
     const size_t F = t.frames();
     const double hs = t.hop / t.fs;
@@ -193,7 +212,7 @@ std::vector<Note> segment(const Track& t) {
         n.id = id++;
         n.s = n.os = double(a) * hs;
         n.e = n.oe = double(b) * hs;
-        measure(t, n);
+        meas(t, n);
         n.target = n.center;
         out.push_back(n);
     };
@@ -203,7 +222,7 @@ std::vector<Note> segment(const Track& t) {
         for (size_t k = i, gap = 0; k < F && gap <= 3; ++k) { if (t.midi[k] > 0) { j = k + 1; gap = 0; } else ++gap; }
         const size_t N = j - i;
         std::vector<float> p(N);
-        for (size_t k = 0; k < N; ++k) p[k] = t.midi[i + k] > 0 ? t.midi[i + k] : (k ? p[k - 1] : t.midi[i]);
+        for (size_t k = 0; k < N; ++k) p[k] = t.midi[i + k] > 0 && p0[i + k] > 0 ? p0[i + k] : (k ? p[k - 1] : t.midi[i]);
         // stati: altezze ogni quarto di semitono
         const float lo = *std::min_element(p.begin(), p.end()), hi = *std::max_element(p.begin(), p.end());
         const int S = int((hi - lo) * 4) + 2;
@@ -238,6 +257,15 @@ std::vector<Note> segment(const Track& t) {
             for (size_t q = k > 30 ? k - 30 : 0; q < k; ++q) l = std::max(l, t.db[i + q]);
             for (size_t q = k + 1; q < std::min(N, k + 30); ++q) r = std::max(r, t.db[i + q]);
             if (l - v > 7 && r - v > 7) cuts.push_back(k);
+        }
+        if (plucked) {  // attacchi: il livello sale di 6 dB in 60 ms dopo essere sceso (il livello delle note gravi e' su 40 ms)
+            float top = -200;
+            for (size_t k = 0; k < N; ++k) top = std::max(top, t.db[i + k]);
+            for (size_t k = 20; k + 4 < N; ++k) {  // i primi 100 ms sono l'attacco della nota stessa
+                float lo = 200;
+                for (size_t q = k - 12; q < k; ++q) lo = std::min(lo, t.db[i + q]);
+                if (t.db[i + k] - lo > 6 && t.db[i + k] > top - 35 && t.db[i + k] >= t.db[i + k + 1] - 0.5f) { cuts.push_back(k - 2); k += 10; }
+            }
         }
         std::sort(cuts.begin(), cuts.end());
         // tagli troppo vicini (< 55 ms): resta quello che divide meglio le altezze

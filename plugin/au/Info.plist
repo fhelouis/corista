@@ -2,30 +2,54 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleExecutable</key><string>FCP CORISTA</string>
-	<key>CFBundleIdentifier</key><string>it.felicianochiriaco.corista.au</string>
-	<key>CFBundleName</key><string>FCP CORISTA</string>
-	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundlePackageType</key><string>BNDL</string>
-	<key>CFBundleSignature</key><string>????</string>
-	<key>CFBundleShortVersionString</key><string>1.0.2</string>
-	<key>CFBundleVersion</key><string>1.0.2</string>
-	<key>LSMinimumSystemVersion</key><string>11.0</string>
-	<key>NSHumanReadableCopyright</key><string>FCP Plugins · Feliciano Chiriaco</string>
 	<key>AudioComponents</key>
 	<array>
 		<dict>
-			<key>type</key><string>aufx</string>
-			<key>subtype</key><string>Cori</string>
-			<key>manufacturer</key><string>Fcpl</string>
-			<key>name</key><string>FCP Plugins: FCP CORISTA</string>
-			<key>description</key><string>Vocal pitch editor with automatic assistant</string>
-			<key>version</key><integer>65538</integer>
-			<key>factoryFunction</key><string>CoristaAUFactory</string>
-			<key>sandboxSafe</key><true/>
-			<key>tags</key><array><string>Effects</string><string>Pitch</string><string>Stereo</string></array>
+			<key>description</key>
+			<string>Vocal pitch editor with automatic assistant</string>
+			<key>factoryFunction</key>
+			<string>CoristaAUFactory</string>
+			<key>manufacturer</key>
+			<string>Fcpl</string>
+			<key>name</key>
+			<string>FCP Plugins: FCP CORISTA</string>
+			<key>sandboxSafe</key>
+			<true/>
+			<key>subtype</key>
+			<string>Cori</string>
+			<key>tags</key>
+			<array>
+				<string>Effects</string>
+				<string>Pitch</string>
+				<string>Stereo</string>
+			</array>
+			<key>type</key>
+			<string>aufx</string>
+			<key>version</key>
+			<integer>65792</integer>
 		</dict>
 	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>FCP CORISTA</string>
+	<key>CFBundleIdentifier</key>
+	<string>it.felicianochiriaco.corista.au</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>FCP CORISTA</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>1.1.0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>FCP Plugins · Feliciano Chiriaco</string>
 </dict>
 </plist>

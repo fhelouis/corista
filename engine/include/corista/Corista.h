@@ -61,7 +61,9 @@ struct Note {
 using Audio = std::vector<std::vector<float>>;  // 1 o 2 canali
 
 Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>& progress = {});
+Track analysePitch(const Audio& a, double fs, const std::function<bool(double)>& progress, double fmin, double fmax);  // estensione in Hz
 std::vector<Note> segment(const Track& t);
+std::vector<Note> segmentCurve(const Track& t, const std::vector<float>& curve, bool plucked, void (*meas)(const Track&, Note&));
 void measure(const Track& t, Note& n);  // center dai fotogrammi di s..e (target segue se non era stato spostato)
 
 // ---------------------------------------------------------------- accordi
@@ -101,6 +103,28 @@ Audio renderPoly(const Audio& a, double fs, const Voices& v, const std::vector<N
 // accordi o voce sola? In notes le note trovate se sono accordi.
 bool looksPoly(const Audio& a, const Track& t, std::vector<Note>& notes, const std::function<bool(double)>& progress = {});
 
+// ---------------------------------------------------------------- strumenti (Instrument.cpp)
+// Contrabbasso, violoncello, viola, violino, chitarra, fiati...: l'analisi segue l'estensione dello strumento (fino al Si
+// grave del basso a 5 corde, 31 Hz) e la correzione sposta solo il centro della nota. Vibrato, bending, glissati,
+// portamenti e attacchi restano quelli suonati: si misura il centro come lo sente l'orecchio (media sui cicli del
+// vibrato, il tratto fermo di un bending) e tutta la nota si sposta di quella differenza.
+struct Instrument {
+    const char* key;              // "" = voce (come prima)
+    double fmin, fmax;            // estensione per l'analisi (Hz, con un po' di margine)
+    bool plucked;                 // corde pizzicate o percosse: ogni attacco e' una nota
+};
+int instrumentCount();
+const Instrument& instrumentInfo(int i);   // 0 = voce
+int instrumentIndex(const std::string& key);
+Track analyseFor(const Audio& a, double fs, const std::string& inst, const std::function<bool(double)>& progress = {});
+std::vector<Note> segmentFor(const Track& t, const std::string& inst);
+void measureInstrument(const Track& t, Note& n);
+void measureFor(const Track& t, const std::string& inst, Note& n);
+// Strumento probabile per una ripresa analizzata come voce: "bass" (sotto la voce), "violin" (sopra), "" (voce o non si sa)
+std::string guessInstrument(const Audio& a, double fs, const Track& voice);
+// Quanto si muove la nota fuori dal vibrato (semitoni): bending, glissato, portamento
+double bendRange(const Track& t, const Note& n);
+
 // ---------------------------------------------------------------- tonalita'
 struct Scale {
     int root = 0;                 // 0 = Do
@@ -134,6 +158,8 @@ Style stylePreset(const std::string& key);  // "natural", "modern", "hard"
 struct Grid { double beat = 0, offset = 0; int div = 4; };  // durata del quarto (s), primo battito (s nella ripresa), divisioni
 struct AssistReport { int total = 0, moved = 0, kept = 0, doubt = 0, chromatic = 0, locked = 0; double before = 0, after = 0; };
 AssistReport assist(const Track& t, std::vector<Note>& notes, const Scale& sc, const Style& st, const Grid& g = {});
+// strumenti: come assist, ma vibrato e deriva restano interi e le note con bending o glissati vanno controllate
+AssistReport assistFor(const Track& t, std::vector<Note>& notes, const Scale& sc, const Style& st, const std::string& inst, const Grid& g = {});
 // accordi: ogni nota per conto suo, senza mai portarne due sulla stessa altezza
 AssistReport assistPoly(const Voices& v, std::vector<Note>& notes, const Scale& sc, const Style& st, const Grid& g = {});
 

@@ -5,7 +5,10 @@
 // passa com'e'. Se la parte e' stata spostata o messa in mute (ingresso muto) tace anche la versione intonata.
 // Una ripresa puo' essere una voce (una nota per volta) o accordi: in quel caso ogni nota e' separata dalle altre.
 // LIVE: l'ingresso passa subito dall'intonazione dal vivo (Live.h), anche a trasporto fermo; le riprese tacciono.
-// Le riprese stanno in <dati>/FCP CORISTA/Takes come WAV float; nel progetto della DAW restano note, scala e riferimenti.
+// Le riprese sono WAV float nella cartella del progetto della DAW (<progetto>/.../CORISTA/Takes, vedi ProjectDir.h), con
+// un MIDI delle note in CORISTA/MIDI: chi riceve il progetto ha anche il lavoro di CORISTA. Finche' il progetto non e' salvato
+// (o non si trova) vanno in <dati>/FCP CORISTA/Takes e si copiano nel progetto appena lo si trova. Note, scala e modifiche
+// stanno nel progetto della DAW (stato del plugin).
 // Interfaccia: comandi JSON in ingresso (handle), eventi JSON in uscita.
 // Copyright (C) 2026 Feliciano Chiriaco - AGPL-3.0-only
 #pragma once
@@ -24,7 +27,7 @@
 
 namespace corista {
 
-constexpr const char* kCoristaVersion = "1.0.2";
+constexpr const char* kCoristaVersion = "1.1.0";
 struct JsonValue;
 
 struct Transport {
@@ -68,6 +71,13 @@ public:
     std::function<void(int index, bool begin)> onGesture;
     std::function<void()> onDirty;  // il progetto e' cambiato (la DAW deve salvarlo)
 
+    // ---- cartella del progetto della DAW (riprese e MIDI)
+    // REAPER col VST3: file del progetto e cartella di registrazione esatti (dal thread principale; file vuoto: non salvato)
+    void setHostProject(const std::string& file, const std::string& recPath);
+    void setProjectPoll(std::function<void()> f);  // ogni pochi secondi: il wrapper chiede alla DAW e risponde con setHostProject
+    void setTrackName(const std::string& name);  // nome della traccia, se la DAW lo dice (nome del MIDI)
+    std::string takeFile(const std::string& name) const;  // dove si trova il WAV di una ripresa ("" se manca)
+
     // ---- lato interfaccia
     void attachUi(std::function<void(const std::string&)> emit);
     void detachUi();
@@ -96,7 +106,8 @@ private:
         std::vector<Note> notes;
         bool haveNotes = false;  // note dal progetto: non si rifanno
         bool poly = false;       // accordi
-        int want = -1;           // scelta a mano: -1 automatico, 0 voce, 1 accordi
+        int want = -1;           // scelta a mano: -1 automatico, 0 una nota per volta (voce o strumento in inst), 1 accordi
+        std::string inst;        // strumento ("" voce): estensione dell'analisi e centro della nota, vedi instrumentInfo
         struct Kept { int id; unsigned long long sig; std::shared_ptr<const Voice> v; };
         std::vector<Kept> kept;  // voci misurate, anche quelle di prima (per annulla)
         std::vector<Note> done;  // note e voci dell'ultima resa: si rifa' solo quello che cambia
@@ -139,6 +150,12 @@ private:
     Snapshot snapshot() const;       // con dm_ preso
     Clip* clip(int id);
     void exportFiles(const std::string& kind);
+    std::string midiNow(size_t& count) const;  // con dm_ preso
+    void pollProject(bool force);              // dal thread dell'orologio
+    void useProject(const std::string& file, const std::string& dir, const std::string& daw, const std::string& how, bool force);
+    void autoMidi();
+    void emitProject();
+    std::string takesHome() const;             // dove si scrivono le riprese nuove
     void dirty() { if (onDirty) onDirty(); }
 
     std::string format_;
@@ -221,6 +238,20 @@ private:
     bool keyKnown_ = false;          // tonalita' scelta o riconosciuta: prima, dal vivo, si va al semitono piu' vicino
     std::vector<Note> liveNotes_;    // cio' che si e' cantato dal vivo: serve a proporre la tonalita'
     double liveT_ = 0, liveNext_ = 6;
+
+    // cartella del progetto
+    mutable std::mutex prm_;
+    std::string projDir_, projFile_, projDaw_, projHow_;  // trovata o scelta
+    std::string projWhy_;                                   // come e' andata la ricerca (nello stato, per capire i casi difficili)
+    std::string manualDir_;                               // scelta a mano (resta nel progetto)
+    std::string lastDir_;                                 // l'ultima usata (dallo stato): li' si cercano le riprese
+    std::vector<std::string> searchDirs_;                 // cartelle indicate con "Trova le riprese"
+    bool hostApi_ = false;                                // la DAW dice dov'e' il progetto (REAPER, VST3)
+    std::string hostFile_, hostRec_, track_, inst_, midiPath_;
+    unsigned long long midiSig_ = 0;
+    double projAt_ = 0, midiAt_ = 0, missAt_ = 0;
+    std::atomic<bool> projNow_{false};
+    std::function<void()> projectPoll_;  // sotto prm_
 
     std::mutex emitMx_;
     std::function<void(const std::string&)> emit_;

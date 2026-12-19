@@ -37,7 +37,7 @@ SDK_COMMON=(
   public.sdk/source/vst/utility/stringconvert.cpp
 )
 [[ -f $VST3SDK/pluginterfaces/base/funknownimpl.cpp ]] && SDK_COMMON+=(pluginterfaces/base/funknownimpl.cpp)
-UI_FILES=(ui/index.html ui/style.css ui/app.js ui/about.js ui/editor.js ui/mock.js ui/symbol.svg)
+UI_FILES=(ui/index.html ui/style.css ui/guide.js ui/app.js ui/about.js ui/editor.js ui/mock.js ui/symbol.svg)
 
 # compila in parallelo (JOBS alla volta): righe "sorgente<TAB>oggetto<TAB>opzioni"; si ferma al primo errore
 compile_one() {
@@ -79,7 +79,7 @@ build_one() {
   for f in engine/src/*.cpp; do printf '%s\t%s\t%s\n' "$ROOT/$f" "$ROOT/$OBJ/engine/${f:t:r}.o" "$base $warn" >> "$list"; done
   # plugin: nucleo, rete, finestra (Windows), VST3 e SDK di Steinberg (licenza MIT)
   local pl="$base -fvisibility=hidden -I$VST3SDK -I$WEBVIEW2/include -DRELEASE=1"
-  for f in plugin/core/CoristaCore.cpp plugin/core/Account.cpp plugin/core/NetWin.cpp plugin/core/NetCurl.cpp; do
+  for f in plugin/core/CoristaCore.cpp plugin/core/Account.cpp plugin/core/ProjectDir.cpp plugin/core/NetWin.cpp plugin/core/NetCurl.cpp; do
     printf '%s\t%s\t%s\n' "$ROOT/$f" "$ROOT/$OBJ/plugin/${f:t:r}.o" "$pl $warn" >> "$list"; done
   [[ $os == win ]] && printf '%s\t%s\t%s\n' "$ROOT/plugin/ui/WebEditorWin.cpp" "$ROOT/$OBJ/plugin/WebEditorWin.o" "$pl $warn" >> "$list"
   printf '%s\t%s\t%s\n' "$ROOT/plugin/vst3/CoristaVST3.cpp" "$ROOT/$OBJ/plugin/CoristaVST3.o" "$pl -w" >> "$list"
@@ -101,7 +101,7 @@ build_one() {
 
   # servizio dell'app autonoma: stesso nucleo del plugin, uscita audio con miniaudio
   echo "  ld coristad$ext"
-  local core=($OBJ/plugin/CoristaCore.o $OBJ/plugin/Account.o $OBJ/plugin/NetWin.o $OBJ/plugin/NetCurl.o)
+  local core=($OBJ/plugin/CoristaCore.o $OBJ/plugin/Account.o $OBJ/plugin/ProjectDir.o $OBJ/plugin/NetWin.o $OBJ/plugin/NetCurl.o)
   if [[ $os == win ]]; then "$ZIG" c++ $ld -static -o "$OUT/coristad$ext" $OBJ/app/coristad.o $core $eng -lole32 -luuid -lwinhttp -lshell32 -lwinmm
   else "$ZIG" c++ $ld -o "$OUT/coristad" $OBJ/app/coristad.o $core $eng -ldl -lpthread -lm; fi
 

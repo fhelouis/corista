@@ -24,17 +24,21 @@ window.coristaMock = () => {
   }
   const ny = n => { const v = vs.find(q => q.id === n.id); return v ? { ...n, y: b64(v.p.map(x => Math.round(100 * (n.t + (x / 100 - n.c) * n.dr)))) } : { ...n }; };
   const cy = n => { if (!n.cp) return { ...n }; const a = Math.floor(n.s / hop), c = new Int16Array(Math.ceil(n.e / hop) + 1 - a); for (let i = 0; i < c.length; i++) c[i] = p[a + i] > 0 ? Math.round(p[a + i] + 100 * (n.t - n.c)) : 0; return { ...n, yo: a, y: b64(c) }; };
-  const full = () => { emit({ type: 'clips', clips: has ? [{ id: 1, start: 4, len, ready: true }] : [] }); if (has) { emit({ type: 'clip', id: 1, start: 4, len, hop, poly: CH, pitch: b64(p), db: b64(db) }); if (CH) emit({ type: 'voices', id: 1, v: vs.map(v => ({ ...v, p: b64(v.p), d: b64(v.d) })) }); ns(); } st(); };
+  // #bass: ripresa riconosciuta come contrabbasso
+  let I = /bass/.test(location.hash) ? 'bass' : '', W = -1;
+  const full = () => { emit({ type: 'clips', clips: has ? [{ id: 1, start: 4, len, ready: true, want: W, inst: I }] : [] }); if (has) { emit({ type: 'clip', id: 1, start: 4, len, hop, poly: CH, inst: I, pitch: b64(p), db: b64(db) }); if (CH) emit({ type: 'voices', id: 1, v: vs.map(v => ({ ...v, p: b64(v.p), d: b64(v.d) })) }); ns(); } st(); };
   run();
   const save = () => { undo.push(JSON.stringify(notes)); redo = []; };
   return {
     mock: true,
-    onEvent: f => { ls.push(f); setTimeout(() => { emit({ type: 'params', values: { active: 1, output: 0, live: /live/.test(location.hash) ? 1 : 0, speed: 25, amount: 100 } }); emit({ type: 'scales', scales: SC }); emit({ type: 't', pos: 5.2, play: false, host: true, bpm: 96, beat0: 0 }); full(); }, 0);
+    pickFolder: async () => null,  // come il plugin: Cambia… e Trova le riprese si vedono
+    onEvent: f => { ls.push(f); setTimeout(() => { emit({ type: 'params', values: { active: 1, output: 0, live: /live/.test(location.hash) ? 1 : 0, speed: 25, amount: 100 } }); emit({ type: 'scales', scales: SC }); emit({ type: 'project', plugin: true, dir: /noproj/.test(location.hash) ? '' : '/Users/voi/Music/Canzone Project/Samples/Processed/CORISTA', file: '', daw: 'live', how: 'open', manual: /manual/.test(location.hash), midi: '' }); emit({ type: 't', pos: 5.2, play: false, host: true, bpm: 96, beat0: 0 }); full(); }, 0);
       // #play: la DAW suona, con un cambio di tempo e di metro
       if (/play/.test(location.hash)) { let t0 = performance.now(); const at = t => t < 6 ? { bpm: 96, ppq: t * 1.6, sig: [4, 4], bar: Math.floor(t * 1.6 / 4) * 4 } : { bpm: 72, ppq: 9.6 + (t - 6) * 1.2, sig: t < 6.34 ? [4, 4] : [3, 4], bar: t < 6.34 ? 8 : 10 + Math.floor((t - 6.3333) * 1.2 / 3) * 3 }; setInterval(() => { let t = 3.5 + (performance.now() - t0) / 1000; const on = t < 12.5; if (!on) t = 12.5; t = Math.floor(t / .046) * .046; emit({ type: 't', pos: t, play: on, host: true, beat0: 0, loop: [8, 16], ...at(t) }); }, 33); }
       let q = 0; setInterval(() => { if (!live) return; q += .033; const m = [57.3, 60.7, 62.2, 63.75, 61.8, 59.2][Math.floor(q / .9) % 6], u = q % .9, s = u > .78 ? 0 : m + .2 * Math.sin(q * 34) * Math.min(1, u * 3) - .8 * Math.exp(-u / .05); emit({ type: 't', pos: 5.2, play: false, host: true, bpm: 96, beat0: 0, sung: s, tuned: s ? Math.round(m) + .02 * Math.sin(q * 30) : 0, delay: 3.4 }); }, 33); },
     send: async c => {
       if (c.type === 'set' && c.id === 'live') live = c.value > .5;
+      if (c.type === 'mode' && !CH) { W = c.auto ? -1 : 0; I = c.auto ? (/bass/.test(location.hash) ? 'bass' : '') : c.inst || ''; full(); }
       if (c.type === 'del') { save(); notes = notes.filter(n => !c.ids.includes(n.id)); ns(); }
       if (c.type === 'paste') { save(); const f = Math.min(...c.notes.map(n => n.os)), ids = []; for (const n of c.notes) { const os = n.os - f + c.at; if (os > len - .05) continue; const id = 1000 + ++pid; ids.push(id); notes.push({ ...n, id, os, oe: Math.min(len, n.oe - f + c.at), cp: 1, k: 1, f: 0, m: 0 }); const v = vs.find(q => q.id === n.id); if (v) vs.push({ ...v, id }); } if (CH) emit({ type: 'voices', id: 1, v: vs.map(v => ({ ...v, p: b64(v.p), d: b64(v.d) })) }); ns(); emit({ type: 'pasted', clip: 1, ids }); }
       if (c.type === 'edit') { save(); for (const x of c.notes) { const n = notes.find(q => q.id === x.id); Object.assign(n, x, { k: 1, f: 0 }); } ns(); }

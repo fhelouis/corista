@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('coristaApp', {
   openPath: p => call('co-open-path', p),
   pathForFile: f => { try { return webUtils.getPathForFile(f); } catch (e) { return ''; } },
   save: () => call('co-save'),
+  saveAs: () => call('co-save-as'),
+  exportMenu: () => call('co-export-menu'),
   exportAs: kind => call('co-export', kind),
   transport: cmd => call('co-transport', cmd)
 });

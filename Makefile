@@ -19,7 +19,7 @@ $(BUILD):
 	mkdir -p $(BUILD)
 $(BUILD)/corista: tools/corista.cpp $(ENGINE_SRC) $(ENGINE_HDR) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ tools/corista.cpp $(ENGINE_SRC)
-TESTS := corista_test accordi_test live_test
+TESTS := corista_test accordi_test live_test strumenti_test
 $(addprefix $(BUILD)/,$(TESTS)): $(BUILD)/%: tests/%.cpp tests/canto.h tests/corde.h $(ENGINE_SRC) $(ENGINE_HDR) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -Itests -o $@ $< $(ENGINE_SRC)
 test: $(addprefix $(BUILD)/,$(TESTS))

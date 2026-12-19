@@ -8,6 +8,7 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 
 #include "WebView2.h"
 
@@ -75,6 +76,7 @@ const char* const kBridgeJs = R"JS((() => {
     storeSet: (name, text) => call('storeSet', JSON.stringify({ name, text })),
     licensePost: body => call('licensePost', JSON.stringify(body)),
     openUrl: u => call('openUrl', u),
+    pickFolder: title => call('pickFolder', title || ''),
     nagState: () => call('nagState').then(v => v === '1'),
     nagDone: () => call('nagDone'),
     account: () => call('accountGet').then(t => { try { return JSON.parse(t); } catch (e) { return { email: '', valid: false }; } }),
@@ -159,7 +161,7 @@ void reply(Editor* e, double id, const std::string& valueJson) {
 std::string q(const std::string& s) { return JsonWriter::quote(s); }
 
 std::string storePath(const std::string& name) {
-    if (name != "lang" && name != "license" && name != "presets" && name != "msgseen") return std::string();
+    if (name != "lang" && name != "license" && name != "presets" && name != "msgseen" && name != "guide") return std::string();
     const std::string d = corista::account::dir();
     if (d.empty()) return std::string();
     platform::makeDirs(d);
@@ -213,6 +215,32 @@ void onMessage(Editor* e, const std::string& json) {
             std::string v = ok ? q(body) : std::string("null");
             postTask(sh, [e, id, v] { reply(e, id, v); });
         }).detach();
+        return;
+    }
+    if (kind == "pickFolder") {  // cartella del progetto, o dove cercare le riprese
+        std::string path;
+        IFileOpenDialog* dlg = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) {
+            DWORD o = 0;
+            dlg->GetOptions(&o);
+            dlg->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+            if (!data.empty()) dlg->SetTitle(widen(data).c_str());
+            if (SUCCEEDED(dlg->Show(e->hwnd))) {
+                IShellItem* it = nullptr;
+                if (SUCCEEDED(dlg->GetResult(&it))) {
+                    PWSTR w = nullptr;
+                    if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &w))) {
+                        const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+                        if (n > 1) { path.resize(size_t(n - 1)); WideCharToMultiByte(CP_UTF8, 0, w, -1, &path[0], n, nullptr, nullptr); }
+                        CoTaskMemFree(w);
+                    }
+                    it->Release();
+                }
+            }
+            dlg->Release();
+        }
+        for (char& c : path) if (c == '\\') c = '/';
+        reply(e, id, path.empty() ? "null" : q(path));
         return;
     }
     if (kind == "openUrl") {  // solo indirizzi web (sito, PayPal per la donazione)

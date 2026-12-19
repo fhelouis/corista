@@ -18,7 +18,7 @@ GNU AGPL-3.0-only (see `LICENSE.txt`), with the additional terms of AGPL §7 (se
 
 **Feliciano Chiriaco Plugins** · editor di intonazione per voce, strumenti e accordi, con un assistente che trova la
 tonalità e intona da solo in base alla scala; poi ogni nota si ritocca a mano. Con **LIVE** intona il microfono dal vivo. Plugin AU e VST3 (macOS 11+, Apple Silicon e Intel), mono e
-stereo, latenza zero. Licenza AGPL-3.0-only. Versione 1.0.0. VST3 anche per Windows (Beta) e Linux (Beta, solo LIVE: senza finestra).
+stereo, latenza zero. Licenza AGPL-3.0-only. Versione 1.1.0. VST3 anche per Windows (Beta) e Linux (Beta, solo LIVE: senza finestra).
 
 ## App autonoma
 
@@ -26,6 +26,7 @@ stereo, latenza zero. Licenza AGPL-3.0-only. Versione 1.0.0. VST3 anche per Wind
 senza DAW (una finestra per file, sessioni `.corista` con l'audio dentro, esporta WAV e MIDI). LIVE e CAPTURE solo nel plugin.
 
     make app-test     # il servizio, senza finestra
+    Salva (Cmd+S), Salva con nome (Maiusc+Cmd+S) ed Esporta (WAV o MIDI) sono anche pulsanti in alto: su Windows e Linux il menu è nascosto
     make app          # app Mac universale in app/dist (Electron usato come Node)
     python3 -I app/scripts/icon.py   # icona
 
@@ -72,10 +73,22 @@ la prima volta che la DAW ci suona sopra con la finestra aperta, poi restano nel
 cursore solo se la DAW fa girare i plugin anche da ferma. Logic non lo fa: lì CORISTA si
 allinea appena parte il play. CORISTA non può spostare il cursore della DAW.
 
+## Strumenti
+
+Contrabbasso e basso, violoncello, viola, violino, chitarra, fiati e ottoni. Si sposta solo il centro della nota: vibrato,
+bending, slide, glissati e portamenti restano come suonati (deriva e vibrato a 1 nella sintesi). In automatico riconosce
+il contrabbasso (fino al Si grave del 5 corde, 31 Hz) e il violino; gli altri si scelgono con **Strumento ▾** in basso.
+Per ogni strumento: estensione propria dell'analisi (finestra di 2,3 periodi della nota più grave, almeno 16 campioni per
+periodo sulla più acuta, ottava sotto penalizzata), note cercate su una mediana di 100 ms (il vibrato largo non le spezza),
+attacchi delle corde pizzicate, pezzi in movimento uniti alla nota in cui arrivano, centro misurato sul tratto fermo più
+lungo (banda larga quanto il vibrato). La voce resta identica a prima: stessa analisi, stesse note, stesso audio.
+Prove: `make test` (`tests/strumenti_test.cpp`, sintetiche) e, sulle riprese vere, contrabbasso, violino, violoncello
+pizzicato, fagotto e corde con bending stonati di 35 c: gesto uguale entro 1–3 c; basso elettrico di 3 minuti: 0,3 c.
+
 ## Accordi
 
-CORISTA capisce da solo se la ripresa è una voce o un accordo; se sbaglia, **Voce / Accordi** in basso a sinistra lo
-corregge. Negli accordi ogni nota si sposta da sola: si toglie la nota com'era e si rimette intonata, il resto non si tocca.
+CORISTA capisce da solo se la ripresa è una voce, uno strumento o un accordo; se sbaglia, **Voce / Strumento / Accordi** in
+basso a sinistra lo corregge (il basso si guarda prima degli accordi: le sue armoniche forti sembrano un accordo). Negli accordi ogni nota si sposta da sola: si toglie la nota com'era e si rimette intonata, il resto non si tocca.
 Su registrazioni vere il riconoscimento non è perfetto (F circa 0,86 sui campioni di prova): qualche nota va aggiunta o
 tolta a mano. Sulle parti con molto riverbero o distorsione può restare un'ombra della nota originale.
 
@@ -91,13 +104,22 @@ Con LIVE acceso le riprese catturate tacciono.
 
 - Non usa ARA: l'audio va catturato una volta, al tempo reale della DAW. Se sposti il pezzo sulla timeline o cambi il
   tempo, va catturato di nuovo.
-- Le riprese sono WAV nella cartella dati di FCP CORISTA (`Takes`). Nel progetto ci sono solo note, scala e riferimenti:
-  **spostando il progetto su un altro computer vanno copiate anche le riprese**, altrimenti CORISTA le segna mancanti.
+- Note, scala e modifiche stanno nel progetto della DAW. Le riprese (WAV) e un MIDI delle note aggiornato da solo vanno
+  nella cartella `CORISTA` **dentro il progetto**, con le regole di ogni DAW (`plugin/core/ProjectDir.h`): REAPER nella
+  cartella di registrazione (`Media/CORISTA`), Live in `Samples/Processed/CORISTA`, Logic in `Canzone.logicx/Media/CORISTA`,
+  le altre accanto al file del progetto. Chi riceve la cartella del progetto ha anche il lavoro di CORISTA.
+- Come si trova il progetto: REAPER col VST3 lo dice (API di REAPER, esatto); per le altre DAW CORISTA lo deduce dai file
+  aperti dalla DAW, dal titolo della finestra e dai progetti recenti (reaper.ini, registro di Live). In basso si vede la
+  cartella usata, con **Mostra** e **Cambia…** (scelta a mano, resta nel progetto). Progetto non ancora salvato: le riprese
+  aspettano in `Takes` della cartella dati e passano nel progetto appena lo si salva. Se manca una ripresa,
+  **Trova le riprese…** cerca dentro la cartella indicata.
+- Export MIDI e WAV: in `CORISTA/MIDI` e `CORISTA/Export` del progetto (senza progetto: `Exports` della cartella dati).
 - Su voci parlate o rap la tonalità è un'ipotesi, e CORISTA lo dice.
 
 ## Come funziona
 
 - `engine/src/Pitch.cpp`: YIN con più candidati e Viterbi ogni 5 ms, divisione in note, tonalità (Krumhansl-Kessler).
+- `engine/src/Instrument.cpp`: strumenti (estensione, note, centro della nota, riconoscimento di contrabbasso e violino).
 - `engine/src/Assist.cpp`: Viterbi sui gradi della scala, rispettando le note bloccate.
 - `engine/src/PolyDetect.cpp`: note degli accordi (NMF e una piccola rete). `engine/src/Poly.cpp`: separazione per armoniche.
 - `engine/src/Live.cpp`: YIN causale e lettura a velocità variabile con salti di un periodo, per il microfono.
@@ -108,7 +130,7 @@ Con LIVE acceso le riprese catturate tacciono.
 
 ## Compilare e provare
 
-`make` (CLI) · `make test` (motore) · `make plugin-test` (DAW simulata) · `make plugins` (AU e VST3 universali) ·
+`make` (CLI) · `make test` (motore) · `make plugin-test` (DAW simulata) · `make project-test` (cartella del progetto) · `make plugins` (AU e VST3 universali) ·
 `make au-test` (l'AU compilato) · `make keys-test` (i tasti) · `make install-plugins`
 
 Per l'uscita: `make pkg` (i due .pkg) · `ZIG=.../zig zsh tools/cross-build.sh all` poi `zsh installer/build-xplat.sh` (Windows e
@@ -123,3 +145,5 @@ Linux) · `bash installer/controlla-pkg.sh` · `python3 -I docs/manuale/genera-h
   ha superato le prove del motore, del plugin e `make au-test`; `auval` e le DAW sono da ripetere.
 - Windows e Linux: compilati dal Mac (13/12/2026), mai provati su computer veri. Su Linux manca la finestra (resta solo LIVE).
 - Ascolto su voci cantate vere e prova di LIVE col microfono.
+- Strumenti (1.1.0): provati sul motore con riprese vere, non ancora nelle DAW né ascoltati da un musicista. Viola, chitarra
+  elettrica distorta e fiati acuti senza riprese di prova.

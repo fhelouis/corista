@@ -22,6 +22,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .lv { display: none; } .lv p { margin: 12px 0 0; color: var(--mist); font-size: 11.5px; line-height: 1.45; } .lv .seg.three button.on { background: var(--li); color: #1B1233; } .lv .kn { --fc: var(--li); } .lv .kn input { --fc: var(--li); }
 body.live .ai, body.live .rep, body.live #ov, body.live footer, body.live .zoom, body.live #mode, body.live #empty { display: none !important; } body.live .lv { display: block; }
 #mode { position: absolute; left: 56px; bottom: 10px; background: rgba(19,17,27,.92); }
+#instm { position: absolute; left: 56px; bottom: 46px; display: none; flex-direction: column; min-width: 210px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: rgba(19,17,27,.97); box-shadow: 0 8px 28px rgba(0,0,0,.45); z-index: 30; }
+#instm.on { display: flex; } body.live #instm { display: none !important; }
+#instm button { border: 0; background: none; text-align: left; height: 28px; padding: 0 10px 0 26px; border-radius: 7px; color: var(--ivory); font-size: 12px; position: relative; white-space: nowrap; }
+#instm button:hover { background: var(--pan2); } #instm button.on::before { content: '✓'; position: absolute; left: 9px; color: var(--co); }
+#instm button small { color: var(--dim); font-size: 10.5px; margin-left: 6px; } #instm hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 #status { flex: 1; min-width: 40px; color: var(--mist); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11.5px; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 9px; padding: 2px; background: var(--bg); flex: none; }
 .seg button { transition: none; border: 0; background: none; height: 26px; padding: 0 11px; border-radius: 7px; color: var(--mist); font-weight: 600; font-size: 11px; white-space: nowrap; } .seg button.on { background: var(--pan2); color: var(--ivory); box-shadow: inset 0 0 0 1px #57507A; }
@@ -105,3 +110,10 @@ footer { flex: none; min-height: 74px; background: var(--pan); border-top: 1px s
 /* RESTAURO SCOPE: seconda unita' (si chiude col tasto SCOPE in basso) */
 @media (max-height: 600px) { .ncard, .acard { zoom: .86; max-height: calc(94vh / .86); } }
 @media (max-height: 480px) { .ncard, .acard { zoom: .74; max-height: calc(94vh / .74); } }
+#insp .proj { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11.5px; color: var(--mist); }
+#insp .proj span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+#insp .row4 { display: flex; gap: 5px; flex: none; margin-left: auto; }
+#insp .ib { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } #insp .ib svg { flex: none; opacity: .85; }
+#tip.up { white-space: normal; max-width: 280px; line-height: 1.4; }
+#insp .proj b { color: var(--ivory); font-weight: 500; }
+#warn button { margin-left: 8px; }

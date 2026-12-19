@@ -7,9 +7,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
 #include <fstream>
 
 #include "Account.h"
+#include "ProjectDir.h"
 #include "corista/Json.h"
 #include "corista/Platform.h"
 #include "corista/Wav.h"
@@ -85,7 +88,7 @@ void styleFrom(const JsonValue& v, std::string& key, Style& s) {
     g("strength", s.strength, 0, 1); g("drift", s.drift, 0, 1); g("vibrato", s.vibrato, 0, 1.5); g("glide", s.glide, 2, 250);
     g("tolerance", s.tolerance, 0, 50); g("level", s.level, 0, 1); g("timing", s.timing, 0, 1);
 }
-std::string takesDir() {
+std::string globalTakes() {  // riprese di un progetto non ancora salvato (o che non si trova)
     const std::string d = account::dir() + "/Takes";
     platform::makeDirs(d);
     return d;
@@ -107,6 +110,7 @@ CoristaCore::CoristaCore(const std::string& format) : format_(format), link_(std
     syncLive();
     if (std::getenv("FCP_CORISTA_ARM")) armed_.store(true);  // prove automatiche senza finestra
     account::startupOnce(versionTag());
+    inst_ = account::newDeviceId().substr(0, 4);
     worker_ = std::thread([this] { workerLoop(); });
     timer_ = std::thread([this] { timerLoop(); });
 }
@@ -317,6 +321,11 @@ void CoristaCore::setFromUi(int i, double v) {
 
 // ---------------------------------------------------------------- stato nel progetto
 std::string CoristaCore::saveState() const {
+    std::string pj;
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        pj = ",\"project\":{\"manual\":" + JsonWriter::quote(manualDir_) + ",\"last\":" + JsonWriter::quote(projDir_.empty() ? lastDir_ : projDir_) + ",\"inst\":" + JsonWriter::quote(inst_) + ",\"why\":" + JsonWriter::quote(projWhy_) + "}";
+    }
     std::string s = std::string("{\"product\":\"corista\",\"version\":\"") + kCoristaVersion + "\",\"params\":{";
     for (int i = 0; i < kNumParams; ++i) s += std::string(i ? "," : "") + "\"" + paramInfo(i).id + "\":" + num(vals_[i].load());
     s += std::string("},\"bypass\":") + (hostBypass_.load() ? "true" : "false");
@@ -327,10 +336,10 @@ std::string CoristaCore::saveState() const {
     for (const Clip& c : clips_) {
         if (c.file.empty()) continue;
         s += std::string(first ? "" : ",") + "{\"id\":" + std::to_string(c.id) + ",\"file\":" + JsonWriter::quote(c.file) + ",\"start\":" + numT(c.start) +
-             ",\"ready\":" + (c.ready || c.haveNotes ? "true" : "false") + ",\"poly\":" + (c.poly ? "true" : "false") + ",\"want\":" + std::to_string(c.want) + ",\"notes\":" + notesJson(c.notes) + "}";
+             ",\"ready\":" + (c.ready || c.haveNotes ? "true" : "false") + ",\"poly\":" + (c.poly ? "true" : "false") + ",\"want\":" + std::to_string(c.want) + ",\"inst\":" + JsonWriter::quote(c.inst) + ",\"notes\":" + notesJson(c.notes) + "}";
         first = false;
     }
-    s += "]";
+    s += "]" + pj;
     if (!uiJson_.empty()) s += ",\"ui\":" + uiJson_;
     return s + "}";
 }
@@ -342,6 +351,14 @@ bool CoristaCore::loadState(const std::string& json) {
     const JsonValue* ps = v.get("params");
     for (int i = 0; i < kNumParams; ++i) vals_[i].store(std::clamp(ps ? ps->number(paramInfo(i).id, paramInfo(i).def) : paramInfo(i).def, paramInfo(i).min, paramInfo(i).max));
     hostBypass_.store(v.boolean("bypass", false));
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        const JsonValue* pj = v.get("project");
+        manualDir_ = pj ? pj->string("manual") : std::string();
+        lastDir_ = pj ? pj->string("last") : std::string();
+        if (pj && !pj->string("inst").empty()) inst_ = pj->string("inst");
+    }
+    projNow_.store(true);
     {
         std::lock_guard<std::mutex> g(dm_);
         if (const JsonValue* k = v.get("key")) {
@@ -369,8 +386,11 @@ bool CoristaCore::loadState(const std::string& json) {
                 if (const JsonValue* ns = x.get("notes")) for (const JsonValue& q : ns->arr) { c.notes.push_back(noteFrom(q)); nextNote_ = std::max(nextNote_, c.notes.back().id + 1); }
                 c.haveNotes = x.boolean("ready", true);
                 const bool poly = x.boolean("poly", false);
-                if (c.ready && poly != c.poly) { c.ready = false; c.out.reset(); c.kept.clear(); c.done.clear(); c.doneV.clear(); }
+                std::string inst = x.string("inst");
+                if (!instrumentIndex(inst)) inst.clear();
+                if (c.ready && (poly != c.poly || inst != c.inst)) { c.ready = false; c.out.reset(); c.kept.clear(); c.done.clear(); c.doneV.clear(); }
                 c.poly = poly;
+                c.inst = inst;
                 c.want = std::clamp(int(x.number("want", -1)), -1, 1);
                 ++c.gen;
                 nw.push_back(std::move(c));
@@ -446,7 +466,7 @@ void CoristaCore::addTake(Audio a, double start) {
     w.sampleRate = fs;
     w.ch = a;
     std::string err;
-    if (!writeWav(takesDir() + "/" + c.file, w, 32, err)) { error_ = "disk"; c.file.clear(); }
+    if (!writeWav(takesHome() + "/" + c.file, w, 32, err)) { error_ = "disk"; c.file.clear(); }
     c.audio = std::make_shared<const Audio>(std::move(a));
     {
         std::lock_guard<std::mutex> g(dm_);
@@ -565,7 +585,7 @@ void CoristaCore::workerLoop() {
                     double from = c.fs;
                     WavData w;
                     std::string err;
-                    if (!c.file.empty() && readWav(takesDir() + "/" + c.file, w, err)) { a = std::move(w.ch); from = w.sampleRate; }
+                    if (!c.file.empty() && readWav(takeFile(c.file), w, err)) { a = std::move(w.ch); from = w.sampleRate; }
                     else if (c.audio) a = *c.audio;
                     if (a.empty() || a[0].empty()) ok = false;
                     else {
@@ -576,15 +596,23 @@ void CoristaCore::workerLoop() {
                 }
                 if (ok) {
                     auto part = [this](double a, double b) { return [this, a, b](double p) { progress_.store(a + (b - a) * p); return !stop_.load(); }; };
-                    c.track = analysePitch(*c.audio, c.fs, part(0, 0.3));
+                    const bool fresh = !c.haveNotes, guess = fresh && c.want < 0;
+                    if (guess) c.inst.clear();  // automatico: si parte dalla voce e si guarda se e' uno strumento
+                    c.track = analyseFor(*c.audio, c.fs, c.inst, part(0, 0.3));
                     if (stop_.load()) { lk.lock(); break; }
-                    const bool fresh = !c.haveNotes;
                     if (fresh) {
                         c.poly = c.want == 1;
                         c.notes.clear();
                         if (c.poly) c.notes = segmentPoly(*c.audio, c.fs, part(0.3, 0.6));
-                        else if (c.want < 0) c.poly = looksPoly(*c.audio, c.track, c.notes, part(0.3, 0.6));
-                        if (!c.poly) c.notes = segment(c.track);
+                        else if (c.want < 0) {
+                            // prima lo strumento: le armoniche forti di un basso sembrano un accordo, e il basso va letto come basso
+                            c.inst = guessInstrument(*c.audio, c.fs, c.track);
+                            if (c.inst != "bass") c.poly = looksPoly(*c.audio, c.track, c.notes, part(0.3, 0.6));
+                            if (c.poly) c.inst.clear();
+                            if (!c.inst.empty()) c.track = analyseFor(*c.audio, c.fs, c.inst, part(0.3, 0.6));  // altra estensione: si rilegge
+                            if (stop_.load()) { lk.lock(); break; }
+                        }
+                        if (!c.poly) c.notes = segmentFor(c.track, c.inst);
                         lk.lock();
                         for (Note& n : c.notes) n.id = nextNote_++;
                         lk.unlock();
@@ -596,7 +624,7 @@ void CoristaCore::workerLoop() {
                 lk.lock();
                 again = true;
                 Clip* d = clip(c.id);
-                if (!d || d->file != c.file || d->want != c.want) break;
+                if (!d || d->file != c.file || d->want != c.want || (d->inst != c.inst && !(c.want < 0 && !d->haveNotes))) break;
                 if (!ok) { d->missing = true; break; }
                 d->audio = c.audio;
                 d->fs = c.fs;
@@ -604,6 +632,7 @@ void CoristaCore::workerLoop() {
                 d->marks = c.marks;
                 d->kept = std::move(c.kept);
                 d->poly = c.poly;
+                d->inst = c.inst;
                 d->out.reset();
                 d->done.clear();
                 d->doneV.clear();
@@ -745,7 +774,7 @@ void CoristaCore::runAssist(const std::vector<std::pair<int, int>>* only) {
             const Voices vs = c.poly ? voicesOf(c.kept, ns) : Voices();
             for (int k = 0; k < 2; ++k) {
                 if (part[k].empty()) continue;
-                const AssistReport q = c.poly ? assistPoly(vs, part[k], scale_, style_, k ? Grid() : g) : assist(c.track, part[k], scale_, style_, k ? Grid() : g);
+                const AssistReport q = c.poly ? assistPoly(vs, part[k], scale_, style_, k ? Grid() : g) : assistFor(c.track, part[k], scale_, style_, c.inst, k ? Grid() : g);
                 if (!k) { r = q; continue; }
                 const double a = r.total, b = q.total;
                 r.before = (a * r.before + b * q.before) / (a + b); r.after = (a * r.after + b * q.after) / (a + b);
@@ -830,7 +859,7 @@ void CoristaCore::emitClips() {
         bool f = true;
         for (const Clip& c : clips_) {
             s += std::string(f ? "" : ",") + "{\"id\":" + std::to_string(c.id) + ",\"start\":" + numT(c.start) + ",\"len\":" + num(c.len()) + ",\"ready\":" + (c.ready ? "true" : "false") +
-                 ",\"missing\":" + (c.missing ? "true" : "false") + ",\"poly\":" + (c.poly ? "true" : "false") + "}";
+                 ",\"missing\":" + (c.missing ? "true" : "false") + ",\"poly\":" + (c.poly ? "true" : "false") + ",\"want\":" + std::to_string(c.want) + ",\"inst\":" + JsonWriter::quote(c.inst) + "}";
             f = false;
         }
     }
@@ -839,7 +868,7 @@ void CoristaCore::emitClips() {
 void CoristaCore::emitClip(const Clip& c) {
     std::vector<signed char> db(c.track.db.size());
     for (size_t i = 0; i < db.size(); ++i) db[i] = (signed char)std::clamp(c.track.db[i], -120.f, 10.f);
-    emit("{\"type\":\"clip\",\"id\":" + std::to_string(c.id) + ",\"start\":" + numT(c.start) + ",\"len\":" + num(c.len()) + ",\"poly\":" + (c.poly ? "true" : "false") + ",\"hop\":" + num(c.track.hop / c.track.fs) +
+    emit("{\"type\":\"clip\",\"id\":" + std::to_string(c.id) + ",\"start\":" + numT(c.start) + ",\"len\":" + num(c.len()) + ",\"poly\":" + (c.poly ? "true" : "false") + ",\"inst\":" + JsonWriter::quote(c.inst) + ",\"hop\":" + num(c.track.hop / c.track.fs) +
          ",\"pitch\":\"" + shorts(c.track.midi) + "\",\"db\":\"" + b64(db.data(), db.size()) + "\"}");
     if (c.poly) emitVoices(c);
     emitNotes(c);
@@ -912,6 +941,7 @@ void CoristaCore::attachUi(std::function<void(const std::string&)> fn) {
     { std::lock_guard<std::mutex> g(dm_); for (const Clip& c : clips_) if (c.ready) cs.push_back(c); }
     for (const Clip& c : cs) emitClip(c);
     emitState();
+    emitProject();
     uiOpen_.store(true);
 }
 void CoristaCore::detachUi() {
@@ -920,21 +950,33 @@ void CoristaCore::detachUi() {
     emit_ = nullptr;
 }
 
+std::string CoristaCore::midiNow(size_t& count) const {
+    std::vector<Note> all;
+    for (const Clip& c : clips_) for (Note n : c.notes) { if (!c.poly && covered(c.notes, n)) continue; n.os += c.start; n.oe += c.start; all.push_back(n); }
+    count = all.size();
+    return midiFile(all, hasBeat_.load() ? -beat0_.load() : 0, bpm_.load());
+}
+
 void CoristaCore::exportFiles(const std::string& kind) {
-    const std::string dir = account::dir() + "/Exports";
-    platform::makeDirs(dir);
-    const std::string base = dir + "/CORISTA-" + std::to_string((long long)std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    // nel progetto della DAW se lo si conosce (MIDI e Export dentro la cartella di CORISTA), altrimenti nella cartella dei dati
+    std::string pd;
+    { std::lock_guard<std::mutex> g(prm_); pd = projDir_; }
+    std::string dir = pd.empty() ? account::dir() + "/Exports" : pd + (kind == "midi" ? "/MIDI" : "/Export");
+    if (!platform::makeDirs(dir)) { dir = account::dir() + "/Exports"; platform::makeDirs(dir); }
+    char stamp[40];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", std::localtime(&now));
+    const std::string base = dir + "/CORISTA " + stamp;
     std::string path, err;
     bool ok = false;
     std::lock_guard<std::mutex> g(dm_);
     if (kind == "midi") {
-        std::vector<Note> all;
-        for (const Clip& c : clips_) for (Note n : c.notes) { if (!c.poly && covered(c.notes, n)) continue; n.os += c.start; n.oe += c.start; all.push_back(n); }
-        const std::string f = midiFile(all, hasBeat_.load() ? -beat0_.load() : 0, bpm_.load());
+        size_t n = 0;
+        const std::string f = midiNow(n);
         path = base + ".mid";
         std::ofstream o(platform::fsPath(path), std::ios::binary);
         o.write(f.data(), long(f.size()));
-        ok = bool(o) && !all.empty();
+        ok = bool(o) && n > 0;
     } else {
         double a = 1e18, b = -1e18;
         size_t nc = 1;
@@ -1021,29 +1063,57 @@ void CoristaCore::handle(const std::string& json) {
         return;
     }
     if (type == "export") { exportFiles(v.string("kind")); return; }
+    if (type == "project") {  // cartella del progetto: scelta a mano, di nuovo automatica, dove cercare le riprese, mostra
+        const std::string a = v.string("action"), d = v.string("dir");
+        if (a == "reveal") {
+            std::string p;
+            { std::lock_guard<std::mutex> g(prm_); p = projDir_; }
+            if (p.empty() || !platform::makeDirs(p)) p = globalTakes();
+            project::revealInFinder(p);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> g(prm_);
+            if (a == "set" && !d.empty()) manualDir_ = d;
+            else if (a == "auto") manualDir_.clear();
+            else if (a == "locate" && !d.empty() && std::find(searchDirs_.begin(), searchDirs_.end(), d) == searchDirs_.end()) searchDirs_.push_back(d);
+        }
+        projNow_.store(true);
+        if (a == "set" || a == "auto") dirty();
+        return;
+    }
 
     std::vector<int> touched;  // riprese da rimandare all'interfaccia
     std::vector<int> only;     // accordi: solo le note cambiate
     bool all = false;
     std::string after;         // risposta al comando, dopo le note
-    if (type == "mode") {  // voce o accordi: la ripresa si rilegge
+    if (type == "mode") {  // voce, strumento, accordi o automatico: la ripresa si rilegge
+        bool keep = false;
         {
             std::lock_guard<std::mutex> g(dm_);
             Clip* c = clip(int(v.number("clip", 0)));
-            const int want = v.boolean("poly", false) ? 1 : 0;
-            if (!c || (c->ready && c->poly == (want == 1))) return;
+            const int want = v.boolean("auto", false) ? -1 : v.boolean("poly", false) ? 1 : 0;
+            std::string inst = want == 0 ? v.string("inst") : std::string();
+            if (!instrumentIndex(inst)) inst.clear();
+            if (!c || (want < 0 && c->want < 0)) return;
+            const bool same = c->ready && c->poly == (want == 1) && (want == 1 || c->inst == inst);
+            if (same && c->want == want) return;
             c->want = want;
-            c->haveNotes = c->ready = false;
-            c->out.reset();
-            c->kept.clear();
-            undo_.clear();
-            redo_.clear();
-            work_ = true;
+            if (same) keep = true;  // e' gia' letta cosi': resta la scelta, niente da rifare
+            else {
+                c->inst = inst;
+                c->haveNotes = c->ready = false;
+                c->out.reset();
+                c->kept.clear();
+                undo_.clear();
+                redo_.clear();
+                work_ = true;
+            }
             publish();
         }
         emitState();
         dirty();
-        kick();
+        if (!keep) kick();
         return;
     }
     if (type == "add") {  // nota che il riconoscimento non ha visto
@@ -1166,7 +1236,7 @@ void CoristaCore::handle(const std::string& json) {
                 b.s = at; b.os = a.os + (at - a.s) * k;
                 a.e = at; a.oe = b.os;
                 for (Note* q : {&a, &b}) {
-                    if (!c->poly) measure(c->track, *q);
+                    if (!c->poly) measureFor(c->track, c->inst, *q);
                     else for (const auto& vo : voicesOf(c->kept, c->notes)) if (vo->id == a.id) q->center = voicePitch(*vo, q->s, q->e);
                     q->target = q->center + mv; q->locked = true; q->flags = 0;
                 }
@@ -1202,7 +1272,7 @@ void CoristaCore::handle(const std::string& json) {
             a.e = c->notes[size_t(l)].e;
             a.oe = c->notes[size_t(l)].oe;
             const double mv = a.target - a.center;
-            measure(c->track, a);
+            measureFor(c->track, c->inst, a);
             a.target = a.center + mv;
             a.locked = true;
             a.flags = 0;
@@ -1280,6 +1350,157 @@ void CoristaCore::handle(const std::string& json) {
     kick();
 }
 
+// ---------------------------------------------------------------- cartella del progetto della DAW
+void CoristaCore::setHostProject(const std::string& file, const std::string& recPath) {
+    std::lock_guard<std::mutex> g(prm_);
+    hostApi_ = true;
+    hostFile_ = file;
+    hostRec_ = recPath;
+}
+void CoristaCore::setProjectPoll(std::function<void()> f) {
+    std::lock_guard<std::mutex> g(prm_);
+    projectPoll_ = std::move(f);
+}
+void CoristaCore::setTrackName(const std::string& name) {
+    std::lock_guard<std::mutex> g(prm_);
+    track_ = name;
+}
+std::string CoristaCore::takesHome() const {
+    std::string pd;
+    { std::lock_guard<std::mutex> g(prm_); pd = projDir_; }
+    if (!pd.empty() && platform::makeDirs(pd + "/Takes")) return pd + "/Takes";
+    return globalTakes();
+}
+std::string CoristaCore::takeFile(const std::string& name) const {
+    namespace fs = std::filesystem;
+    if (name.empty()) return {};
+    std::vector<std::string> dirs, deep;
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        if (!projDir_.empty()) dirs.push_back(projDir_ + "/Takes");
+        if (!lastDir_.empty()) dirs.push_back(lastDir_ + "/Takes");
+        for (const std::string& d : searchDirs_) { dirs.push_back(d); dirs.push_back(d + "/Takes"); dirs.push_back(d + "/CORISTA/Takes"); deep.push_back(d); }
+        if (!projFile_.empty()) deep.push_back(std::filesystem::is_directory(platform::fsPath(projFile_)) ? projFile_ : platform::dirOf(projFile_));
+    }
+    dirs.push_back(globalTakes());
+    for (const std::string& d : dirs) if (platform::isFile(d + "/" + name)) return d + "/" + name;
+    // progetto spostato o cartella di registrazione cambiata: si cerca piu' a fondo nel progetto e nelle cartelle indicate
+    for (const std::string& r : deep) {
+        std::error_code ec;
+        fs::recursive_directory_iterator it(platform::fsPath(r), fs::directory_options::skip_permission_denied, ec), end;
+        for (; !ec && it != end; it.increment(ec)) {
+            if (it.depth() > 5) { it.disable_recursion_pending(); continue; }
+            if (it->path().filename() == platform::fsPath(name)) {
+                std::string p = it->path().u8string();
+                for (char& c : p) if (c == '\\') c = '/';
+                return p;
+            }
+        }
+    }
+    return {};
+}
+void CoristaCore::pollProject(bool force) {
+    if (format_ != "AU" && format_ != "VST3") return;  // l'app autonoma tiene tutto nella sessione
+    std::function<void()> ask;
+    { std::lock_guard<std::mutex> g(prm_); ask = projectPoll_; }
+    if (ask) ask();  // la risposta (setHostProject) arriva dal thread principale, per il giro dopo
+    std::string manual, hf, hr, last;
+    bool api;
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        manual = manualDir_; api = hostApi_; hf = hostFile_; hr = hostRec_; last = lastDir_;
+    }
+    project::Found f;
+    if (!manual.empty()) f = project::fromFolder(manual);
+    else if (api) { f.file = hf; f.daw = "reaper"; f.how = "api"; f.dir = project::coristaDirFor(hf, hr); }
+    else f = project::detect(last);
+    { std::lock_guard<std::mutex> g(prm_); projWhy_ = f.why; }
+    useProject(f.file, f.dir, f.daw, f.how, force);
+}
+void CoristaCore::useProject(const std::string& file, const std::string& dir, const std::string& daw, const std::string& how, bool force) {
+    bool same;
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        same = !force && dir == projDir_ && file == projFile_ && how == projHow_;
+        projDir_ = dir; projFile_ = file; projDaw_ = daw; projHow_ = how;
+        if (!dir.empty()) lastDir_ = dir;
+    }
+    if (same) {  // niente di nuovo: si cercano solo le riprese che mancano, ogni 30 s
+        bool miss = false;
+        { std::lock_guard<std::mutex> g(dm_); for (const Clip& c : clips_) miss = miss || c.missing; }
+        if (!miss || secNow() - missAt_ < 30) return;
+    }
+    missAt_ = secNow();
+    // riprese copiate nel progetto (restano anche dove erano); quelle che mancavano e ora si trovano si rileggono
+    struct T { int id; std::string file; bool missing; };
+    std::vector<T> ts;
+    { std::lock_guard<std::mutex> g(dm_); for (const Clip& c : clips_) if (!c.file.empty()) ts.push_back({c.id, c.file, c.missing}); }
+    std::vector<int> back;
+    for (const T& t : ts) {
+        const std::string src = takeFile(t.file);
+        if (src.empty()) continue;
+        if (!dir.empty() && platform::makeDirs(dir + "/Takes")) {
+            const std::string dst = dir + "/Takes/" + t.file;
+            std::error_code ec;
+            if (src != dst && !platform::isFile(dst)) std::filesystem::copy_file(platform::fsPath(src), platform::fsPath(dst), ec);
+        }
+        if (t.missing) back.push_back(t.id);
+    }
+    if (!back.empty()) {
+        { std::lock_guard<std::mutex> g(dm_); for (int id : back) if (Clip* c = clip(id); c && c->missing) { c->missing = false; c->ready = false; } }
+        kick();
+        emitClips();
+    }
+    midiSig_ = 0;  // il MIDI si riscrive nella cartella nuova
+    emitProject();
+}
+void CoristaCore::autoMidi() {
+    std::string pd, name;
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        pd = projDir_;
+        name = track_.empty() ? "CORISTA " + inst_ : track_ + " - CORISTA";
+    }
+    if (pd.empty() || busy_.load()) return;
+    for (char& c : name) if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 32) c = '-';
+    std::string f;
+    size_t n = 0;
+    unsigned long long sig = std::hash<std::string>{}(pd + "\n" + name);
+    {
+        std::lock_guard<std::mutex> g(dm_);
+        for (const Clip& c : clips_) sig = sig * 1000003ULL + (unsigned long long)c.id * 131ULL + c.gen * 7ULL + (c.ready ? 1 : 0);
+        if (sig == midiSig_) return;
+        f = midiNow(n);
+    }
+    midiSig_ = sig;
+    if (!n || !platform::makeDirs(pd + "/MIDI")) return;
+    const std::string path = pd + "/MIDI/" + name + ".mid", tmp = path + ".tmp";
+    {
+        std::ofstream o(platform::fsPath(tmp), std::ios::binary | std::ios::trunc);
+        o.write(f.data(), long(f.size()));
+        if (!o) return;
+    }
+    std::error_code ec;
+    std::filesystem::rename(platform::fsPath(tmp), platform::fsPath(path), ec);
+    if (ec) return;
+    std::string old;
+    { std::lock_guard<std::mutex> g(prm_); old = midiPath_; midiPath_ = path; }
+    if (old == path) return;
+    // nome nuovo (la DAW ha detto il nome della traccia): il MIDI automatico di prima nella stessa cartella non serve piu'
+    if (!old.empty() && platform::dirOf(old) == platform::dirOf(path)) std::filesystem::remove(platform::fsPath(old), ec);
+    emitProject();
+}
+void CoristaCore::emitProject() {
+    std::string s;
+    {
+        std::lock_guard<std::mutex> g(prm_);
+        s = std::string("{\"type\":\"project\",\"plugin\":") + (format_ == "AU" || format_ == "VST3" ? "true" : "false") + ",\"dir\":" + JsonWriter::quote(projDir_) +
+            ",\"file\":" + JsonWriter::quote(projFile_) + ",\"daw\":" + JsonWriter::quote(projDaw_) + ",\"how\":" + JsonWriter::quote(projHow_) +
+            ",\"manual\":" + (manualDir_.empty() ? "false" : "true") + ",\"midi\":" + JsonWriter::quote(midiPath_) + ",\"global\":" + JsonWriter::quote(account::dir() + "/Takes") + "}";
+    }
+    emit(s);
+}
+
 void CoristaCore::timerLoop() {
     using clock = std::chrono::steady_clock;
     auto next = clock::now();
@@ -1296,6 +1517,12 @@ void CoristaCore::timerLoop() {
             emitState();
         }
         if (vals_[pLive].load() > 0.5) liveKey();
+        {  // cartella del progetto ogni 3 s (subito se e' cambiato qualcosa), MIDI delle note ogni 2 s
+            const double now = secNow();
+            const bool pn = projNow_.exchange(false);
+            if (pn || now - projAt_ > 3) { projAt_ = now; pollProject(pn); }
+            if (now - midiAt_ > 2) { midiAt_ = now; autoMidi(); }
+        }
         if (!uiOpen_.load()) continue;
         const unsigned hg = hostGen_.load();
         if (hg != hostGenSent_) { hostGenSent_ = hg; emitParams(); }

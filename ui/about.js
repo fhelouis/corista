@@ -12,7 +12,7 @@ const PRICE = 20, PRICE_ALL = 30, NAG_S = 8;
 // impronta SHA-256 dell'email dell'autore (la stessa di PRECISION): l'autore e' sempre licenziato
 const OWNER_H = 'b4addd78e48686c38d096d9bbe0eb2fe59643d9ff2ea73c2535a062d78a8405c';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-let LIC = null, ACCOUNT = { email: '', valid: false }, VERSION = '1.0.2';
+let LIC = null, ACCOUNT = { email: '', valid: false }, VERSION = '1.1.0';
 
 // nel browser (prova senza plugin): stesse funzioni con localStorage
 const B = {
@@ -226,4 +226,27 @@ async function autoSupporter() {
   let nagDue = !(LIC && LIC.licensed);
   if (nagDue) { try { nagDue = !(await B.nagState()); } catch (e) {} }
   if (nagDue && !window.__noNag) await showNag();
+  window.__fcpStartDone = true;
 })();
+
+// ---------------------------------------------------------------- guida a riquadri della prima apertura (guide.js, uguale in tutti i software FCP)
+// parte dopo l'email e la finestra di sostegno; si vede una volta (file guide.json), poi si riapre col ?.
+if (window.FCPGuide) {
+  const t0 = Date.now();
+  FCPGuide.init({
+    accent: 'var(--co)', lang: () => IT ? 'it' : 'en',
+    load: () => store('guide'), save: v => storeSet('guide', v),
+    busy: () => !!document.querySelector('.ovl') || (!window.__fcpStartDone && Date.now() - t0 < 20000),
+    steps: [
+    { sel: null, t: ['Welcome to CORISTA', 'Benvenuto in CORISTA'], x: ['Pitch editing with an assistant: the voice is a ribbon that follows the sung pitch, and under each note is the pitch it will land on. The ? button shows the shortcuts and opens this guide again.', 'Editor di intonazione con assistente: la voce e\' un nastro che segue l\'altezza cantata, e sotto ogni nota c\'e\' l\'altezza d\'arrivo. Il pulsante ? mostra le scorciatoie e riapre questa guida.'] },
+    { sel: '#cap', t: ['Capture the voice', 'Cattura la voce'], x: ['Press it and play the track in the DAW: CORISTA records the voice and finds the notes.', 'Premilo e suona la traccia nella DAW: CORISTA registra la voce e trova le note.'] },
+    { sel: '#live', t: ['LIVE', 'LIVE'], x: ['Real-time correction while you sing or play, without capturing first.', 'Correzione in tempo reale mentre canti o suoni, senza catturare prima.'] },
+    { sel: 'aside section:first-child', t: ['Key and scale', 'Tonalita\' e scala'], x: ['The key of the song: choose it, or let CORISTA find it from the voice.', 'La tonalita\' del brano: sceglila, o lascia che CORISTA la trovi dalla voce.'] },
+    { sel: ['#hAi', '#style', '#knobs', '#run'], t: ['The assistant', 'L\'assistente'], x: ['Choose the style (natural, modern, hard) and press the button: the assistant corrects the notes that need it and leaves the rest as sung.', 'Scegli lo stile (naturale, moderno, duro) e premi il pulsante: l\'assistente corregge le note che ne hanno bisogno e lascia il resto come cantato.'] },
+    { sel: '#stage', t: ['The editor', 'L\'editor'], x: ['Drag a note up or down to change its pitch, drag its edges to move it in time. Wheel and + / − zoom, FIT shows everything.', 'Trascina una nota su o giu\' per cambiarne l\'altezza, trascina i bordi per spostarla nel tempo. Rotella e + / − fanno lo zoom, FIT mostra tutto.'] },
+    { sel: 'footer', t: ['Touch-ups', 'Ritocchi'], x: ['The controls of the selected note: pitch, vibrato, drift, formant, level.', 'I comandi della nota selezionata: altezza, vibrato, deriva, formante, livello.'] },
+    { sel: '#ab', t: ['Compare', 'Confronta'], x: ['Switch between the corrected and the original voice. Undo and redo are next to it.', 'Passa dalla voce corretta all\'originale. Annulla e ripeti sono accanto.'] }
+    ]
+  });
+  const gb = document.getElementById('guideBtn'); if (gb) gb.onclick = () => FCPGuide.open();
+}

@@ -10,9 +10,9 @@ AU_BUNDLE := $(PLUG_OUT)/FCP CORISTA.component
 VST_BUNDLE:= $(PLUG_OUT)/FCP CORISTA.vst3
 PLUG_CXX  := $(CXX) $(ARCHS) $(MINOS) -O3 -std=c++17 -fvisibility=hidden -Iengine/include
 PLUG_FW   := -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -framework Cocoa -framework WebKit
-UI_FILES  := ui/index.html ui/style.css ui/app.js ui/about.js ui/editor.js ui/mock.js ui/symbol.svg
-CORE_SRC  := plugin/core/CoristaCore.cpp plugin/core/Account.cpp
-CORE_HDR  := plugin/core/CoristaCore.h plugin/core/Account.h plugin/ui/WebEditor.h $(ENGINE_HDR)
+UI_FILES  := ui/index.html ui/style.css ui/guide.js ui/app.js ui/about.js ui/editor.js ui/mock.js ui/symbol.svg
+CORE_SRC  := plugin/core/CoristaCore.cpp plugin/core/Account.cpp plugin/core/ProjectDir.cpp
+CORE_HDR  := plugin/core/CoristaCore.h plugin/core/Account.h plugin/core/ProjectDir.h plugin/ui/WebEditor.h $(ENGINE_HDR)
 
 SDK_SRC := \
   $(VST3SDK)/base/source/baseiids.cpp $(VST3SDK)/base/source/fbuffer.cpp $(VST3SDK)/base/source/fdebug.cpp \
@@ -54,6 +54,13 @@ $(PLUG_OBJ)/account.o: plugin/core/Account.cpp plugin/core/Account.h $(ENGINE_HD
 $(PLUG_OBJ)/account-net.o: plugin/core/AccountNet.mm plugin/core/Account.h
 	@mkdir -p "$(dir $@)"
 	$(PLUG_CXX) -fobjc-arc -Wall -c plugin/core/AccountNet.mm -o "$@"
+$(PLUG_OBJ)/project.o: plugin/core/ProjectDir.cpp plugin/core/ProjectDir.h $(ENGINE_HDR)
+	@mkdir -p "$(dir $@)"
+	$(PLUG_CXX) -Wall -Wextra -c plugin/core/ProjectDir.cpp -o "$@"
+$(PLUG_OBJ)/project-mac.o: plugin/core/ProjectDirMac.mm plugin/core/ProjectDir.h
+	@mkdir -p "$(dir $@)"
+	$(PLUG_CXX) -fobjc-arc -Wall -c plugin/core/ProjectDirMac.mm -o "$@"
+CORE_OBJ := $(PLUG_OBJ)/core.o $(PLUG_OBJ)/account.o $(PLUG_OBJ)/account-net.o $(PLUG_OBJ)/project.o $(PLUG_OBJ)/project-mac.o
 $(PLUG_OBJ)/au/CoristaAU.o: plugin/au/CoristaAU.cpp plugin/au/CoristaAU.h $(CORE_HDR)
 	@mkdir -p "$(dir $@)"
 	$(PLUG_CXX) -Wall -Wextra -Wno-unused-parameter -c "$<" -o "$@"
@@ -90,7 +97,7 @@ au-version:
 	grep "kVstVersionString" plugin/vst3/CoristaVST3.cpp | grep -q "\"$$v\", kVstVersionString" || { echo "ERRORE: plugin/vst3/CoristaVST3.cpp non dichiara la versione $$v"; err=1; }; \
 	exit $$err
 
-AU_OBJ := $(PLUG_OBJ)/au/CoristaAU.o $(PLUG_OBJ)/au/CoristaAUView.o $(PLUG_OBJ)/ui-au.o $(PLUG_OBJ)/core.o $(PLUG_OBJ)/account.o $(PLUG_OBJ)/account-net.o $(ENGINE_OBJ)
+AU_OBJ := $(PLUG_OBJ)/au/CoristaAU.o $(PLUG_OBJ)/au/CoristaAUView.o $(PLUG_OBJ)/ui-au.o $(CORE_OBJ) $(ENGINE_OBJ)
 $(PLUG_OUT)/au.stamp: $(AU_OBJ) plugin/au/Info.plist plugin/au/exports.txt $(UI_FILES) | au-version
 	@mkdir -p "$(AU_BUNDLE)/Contents/MacOS"
 	cp plugin/au/Info.plist "$(AU_BUNDLE)/Contents/Info.plist"
@@ -100,7 +107,7 @@ $(PLUG_OUT)/au.stamp: $(AU_OBJ) plugin/au/Info.plist plugin/au/exports.txt $(UI_
 	codesign --force --sign - "$(AU_BUNDLE)"
 	touch $@
 
-VST_OBJ := $(PLUG_OBJ)/vst3/CoristaVST3.o $(PLUG_OBJ)/ui-vst3.o $(PLUG_OBJ)/core.o $(PLUG_OBJ)/account.o $(PLUG_OBJ)/account-net.o $(ENGINE_OBJ) $(SDK_OBJ)
+VST_OBJ := $(PLUG_OBJ)/vst3/CoristaVST3.o $(PLUG_OBJ)/ui-vst3.o $(CORE_OBJ) $(ENGINE_OBJ) $(SDK_OBJ)
 $(PLUG_OUT)/vst3.stamp: $(VST_OBJ) plugin/vst3/Info.plist $(UI_FILES)
 	@mkdir -p "$(VST_BUNDLE)/Contents/MacOS"
 	cp plugin/vst3/Info.plist "$(VST_BUNDLE)/Contents/Info.plist"
@@ -119,10 +126,16 @@ install-plugins: plugins
 	killall -9 AudioComponentRegistrar 2>/dev/null || true
 	@echo "Installati. Prova AU: auval -v aufx Cori Fcpl"
 
-$(BUILD)/plugin_test: tests/plugin_test.cpp $(CORE_SRC) $(CORE_HDR) $(ENGINE_SRC) plugin/core/AccountNet.mm | $(BUILD)
-	$(CXX) $(CXXFLAGS) -Itests -fobjc-arc -o $@ tests/plugin_test.cpp $(CORE_SRC) plugin/core/AccountNet.mm $(ENGINE_SRC) -framework Foundation
+$(BUILD)/plugin_test: tests/plugin_test.cpp $(CORE_SRC) $(CORE_HDR) $(ENGINE_SRC) plugin/core/AccountNet.mm plugin/core/ProjectDirMac.mm | $(BUILD)
+	$(CXX) $(CXXFLAGS) -Itests -fobjc-arc -o $@ tests/plugin_test.cpp $(CORE_SRC) plugin/core/AccountNet.mm plugin/core/ProjectDirMac.mm $(ENGINE_SRC) -framework Foundation -framework AppKit
 plugin-test: $(BUILD)/plugin_test
 	./$(BUILD)/plugin_test
+# cartella del progetto: regole delle DAW, riprese e MIDI nel progetto, progetto mandato a un altro computer
+$(BUILD)/project_test: tests/project_test.cpp $(CORE_SRC) $(CORE_HDR) $(ENGINE_SRC) plugin/core/AccountNet.mm plugin/core/ProjectDirMac.mm | $(BUILD)
+	$(CXX) $(CXXFLAGS) -Itests -fobjc-arc -o $@ tests/project_test.cpp $(CORE_SRC) plugin/core/AccountNet.mm plugin/core/ProjectDirMac.mm $(ENGINE_SRC) -framework Foundation -framework AppKit
+.PHONY: project-test
+project-test: $(BUILD)/project_test
+	./$(BUILD)/project_test
 
 # l'AU compilato, caricato come fa una DAW
 $(BUILD)/au_host: tests/daw/au_host.cpp $(ENGINE_SRC) $(ENGINE_HDR) | $(BUILD)
@@ -132,16 +145,16 @@ au-test: au $(BUILD)/au_host
 	FCP_CORISTA_ARM=1 ./$(BUILD)/au_host "$(AU_BUNDLE)"
 
 # i tasti nella finestra del plugin: scorciatoie all'editor, il resto alla DAW
-$(BUILD)/keys_test: tests/keys_test.mm plugin/ui/WebEditor.mm $(PLUG_OBJ)/core.o $(PLUG_OBJ)/account.o $(PLUG_OBJ)/account-net.o $(ENGINE_OBJ) | $(BUILD)
-	$(PLUG_CXX) -fobjc-arc -DCORISTA_UI_SUFFIX=_TEST -o $@ tests/keys_test.mm $(PLUG_OBJ)/core.o $(PLUG_OBJ)/account.o $(PLUG_OBJ)/account-net.o $(ENGINE_OBJ) $(PLUG_FW)
+$(BUILD)/keys_test: tests/keys_test.mm plugin/ui/WebEditor.mm $(CORE_OBJ) $(ENGINE_OBJ) | $(BUILD)
+	$(PLUG_CXX) -fobjc-arc -DCORISTA_UI_SUFFIX=_TEST -o $@ tests/keys_test.mm $(CORE_OBJ) $(ENGINE_OBJ) $(PLUG_FW)
 .PHONY: keys-test
 keys-test: $(BUILD)/keys_test
 	./$(BUILD)/keys_test
 
 # app autonoma: il servizio (stesso nucleo del plugin) e il pacchetto Electron con la stessa interfaccia
-APP_OBJ := $(PLUG_OBJ)/core.o $(PLUG_OBJ)/account.o $(PLUG_OBJ)/account-net.o $(ENGINE_OBJ)
+APP_OBJ := $(CORE_OBJ) $(ENGINE_OBJ)
 $(BUILD)/coristad: tools/coristad.cpp $(APP_OBJ) $(CORE_HDR) | $(BUILD)
-	$(PLUG_CXX) -Wall -Wextra -fobjc-arc -o $@ tools/coristad.cpp -x none $(APP_OBJ) -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -framework Foundation
+	$(PLUG_CXX) -Wall -Wextra -fobjc-arc -o $@ tools/coristad.cpp -x none $(APP_OBJ) -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -framework Foundation -framework AppKit
 ELECTRON := ../VIXER/FCP-VIXER-app/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron
 .PHONY: app app-test
 app: $(BUILD)/coristad

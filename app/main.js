@@ -148,6 +148,11 @@ ipcMain.handle('co-doc', e => stateOf(e)?.doc || null);
 ipcMain.handle('co-open', e => openDialog(stateOf(e)));
 ipcMain.handle('co-open-path', (e, p) => { if (typeof p === 'string' && [...EXT, 'corista'].includes(path.extname(p).slice(1).toLowerCase())) openFile(p, stateOf(e)); });
 ipcMain.handle('co-save', e => save(stateOf(e)));
+ipcMain.handle('co-save-as', e => save(stateOf(e), true));
+ipcMain.handle('co-export-menu', e => {  // il pulsante Esporta: audio intonato o note
+  const w = stateOf(e); if (!w || !w.doc) return;
+  Menu.buildFromTemplate([{ label: 'WAV…', click: () => exportAs(w, 'wav') }, { label: 'MIDI…', click: () => exportAs(w, 'midi') }]).popup({ window: w.win });
+});
 ipcMain.handle('co-export', (e, kind) => exportAs(stateOf(e), kind));
 ipcMain.handle('co-transport', (e, c) => { const w = stateOf(e); if (w && c && ['play', 'seek', 'loop'].includes(c.cmd)) write(w, c); });
 const ask = (e, o) => new Promise(done => { const w = stateOf(e); if (!w || !w.child) return done(null); const id = nextReply++; w.replies.set(id, done); write(w, { ...o, id }); setTimeout(() => { if (w.replies.delete(id)) done(null); }, 15000); });

@@ -28,6 +28,9 @@
 #include "base/source/fstreamer.h"
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/gui/iplugview.h"
+#include "pluginterfaces/base/ipluginbase.h"
+#include "pluginterfaces/vst/ivstattributes.h"
+#include "pluginterfaces/vst/ivstchannelcontextinfo.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "pluginterfaces/vst/vstspeaker.h"
@@ -42,6 +45,18 @@
 
 using namespace Steinberg;
 using namespace Steinberg::Vst;
+
+// REAPER (v5.02+) da' le sue funzioni ai VST3 dal contesto dell'host (reaper_vst3_interfaces.h dell'SDK di REAPER):
+// cosi' CORISTA sa esattamente dov'e' il progetto e dove REAPER registra l'audio.
+class IReaperHostApplication : public FUnknown {
+public:
+    virtual void* PLUGIN_API getReaperApi(CStringA funcname) = 0;
+    virtual void* PLUGIN_API getReaperParent(uint32 w) = 0;  // 1 traccia, 2 take, 3 progetto
+    virtual void* PLUGIN_API reaperExtended(uint32 call, void* parm1, void* parm2, void* parm3) = 0;
+    static const FUID iid;
+};
+DECLARE_CLASS_IID(IReaperHostApplication, 0x79655E36, 0x77EE4267, 0xA573FEF7, 0x4912C27C)
+DEF_CLASS_IID(IReaperHostApplication)
 using corista::CoristaCore;
 
 namespace {
@@ -228,8 +243,21 @@ private:
 };
 
 // ---------- plugin
-class CoristaVst : public SingleComponentEffect {
+class CoristaVst : public SingleComponentEffect, public ChannelContext::IInfoListener {
 public:
+    OBJ_METHODS(CoristaVst, SingleComponentEffect)
+    DEFINE_INTERFACES
+        DEF_INTERFACE(ChannelContext::IInfoListener)
+    END_DEFINE_INTERFACES(SingleComponentEffect)
+    REFCOUNT_METHODS(SingleComponentEffect)
+
+    // nome della traccia (Cubase, Studio One, REAPER...): da' il nome al MIDI di CORISTA nel progetto
+    tresult PLUGIN_API setChannelContextInfos(IAttributeList* list) override {
+        String128 name = {0};
+        if (list && list->getString(ChannelContext::kChannelNameKey, name, sizeof name) == kResultTrue) core_.setTrackName(VST3::StringConvert::convert(name));
+        return kResultTrue;
+    }
+
     static FUnknown* create(void*) { return static_cast<IAudioProcessor*>(new CoristaVst); }
 
     CoristaVst() : alive_(std::make_shared<std::atomic<bool>>(true)) {}
@@ -240,6 +268,32 @@ public:
         if (r != kResultOk) return r;
         mainInit();
         mainReady_ = true;
+        // REAPER: file del progetto e cartella di registrazione, chiesti sul thread principale ogni pochi secondi
+        if (FUnknownPtr<IReaperHostApplication> rh(context); rh) {
+            reaper_ = rh;
+            enumProjects_ = reinterpret_cast<void* (*)(int, char*, int)>(rh->getReaperApi("EnumProjects"));
+            projectPath_ = reinterpret_cast<void (*)(void*, char*, int)>(rh->getReaperApi("GetProjectPathEx"));
+            if (enumProjects_ && projectPath_) {
+                core_.setHostProject("", "");
+                auto alive = alive_;
+                core_.setProjectPoll([this, alive] {
+                    runOnMain([this, alive] {
+                        if (!alive->load()) return;
+                        void* proj = reaper_->getReaperParent(3);
+                        char fn[4096] = {0}, rec[4096] = {0};
+                        if (!proj) proj = enumProjects_(-1, nullptr, 0);
+                        for (int i = 0; proj; ++i) {  // il file del progetto a cui appartiene questa istanza
+                            char f[4096] = {0};
+                            void* q = enumProjects_(i, f, sizeof f);
+                            if (!q) break;
+                            if (q == proj) { std::memcpy(fn, f, sizeof fn); break; }
+                        }
+                        if (proj && fn[0]) projectPath_(proj, rec, sizeof rec);
+                        core_.setHostProject(fn, rec);
+                    });
+                });
+            }
+        }
         addAudioInput(STR16("Input"), SpeakerArr::kStereo);
         addAudioOutput(STR16("Output"), SpeakerArr::kStereo);
         for (int k = 0; k < CoristaCore::paramCount(); ++k) {  // ordine per Ableton Live / Push (banchi da 8), id del motore
@@ -284,6 +338,7 @@ public:
 
     tresult PLUGIN_API terminate() override {
         alive_->store(false);
+        core_.setProjectPoll(nullptr);
         core_.onParamFromUi = nullptr;
         core_.onGesture = nullptr;
         core_.onDirty = nullptr;
@@ -397,11 +452,14 @@ private:
     bool bypass_ = false;
     bool mainReady_ = false;
     int lastBlock_ = 4096;
+    IPtr<IReaperHostApplication> reaper_;
+    void* (*enumProjects_)(int, char*, int) = nullptr;
+    void (*projectPath_)(void*, char*, int) = nullptr;
 };
 
 }  // namespace
 
 BEGIN_FACTORY_DEF("FCP Plugins", "https://felicianochiriaco.it", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(kCoristaUid), PClassInfo::kManyInstances, kVstAudioEffectClass, "FCP CORISTA",
-           0, "Fx|Pitch Shift", "1.0.2", kVstVersionString, CoristaVst::create)
+           0, "Fx|Pitch Shift", "1.1.0", kVstVersionString, CoristaVst::create)
 END_FACTORY

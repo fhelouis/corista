@@ -40,7 +40,7 @@ static NSString* const kMessagesUrl = @"https://felicianochiriaco.it/factory/mes
 // File condivisi dalle istanze del plugin: ~/Library/Application Support/FCP CORISTA/<nome>.json
 static NSString* storePath(NSString* name) {
     if (![name isEqualToString:@"lang"] && ![name isEqualToString:@"license"] && ![name isEqualToString:@"presets"] &&
-        ![name isEqualToString:@"msgseen"]) return nil;
+        ![name isEqualToString:@"msgseen"] && ![name isEqualToString:@"guide"]) return nil;
     // stessa cartella di account.json (FCP_CORISTA_DIR nelle prove)
     NSString* dir = [NSString stringWithUTF8String:corista::account::dir().c_str()];
     if (!dir.length) return nil;
@@ -67,6 +67,7 @@ static NSString* const kBridgeJs =
      "    licensePost: body => call('licensePost', JSON.stringify(body)),\n"
      "    keys: m => call('keys', String(m)),\n"
      "    openUrl: u => call('openUrl', u),\n"
+     "    pickFolder: title => call('pickFolder', title || ''),\n"
      "    nagState: () => call('nagState').then(v => v === '1'),\n"
      "    nagDone: () => call('nagDone'),\n"
      "    account: () => call('accountGet').then(t => { try { return JSON.parse(t); } catch (e) { return { email: '', valid: false }; } }),\n"
@@ -257,6 +258,22 @@ static void frontOfHost() {
             NSString* t = (!e && body) ? [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding] : nil;
             dispatch_async(dispatch_get_main_queue(), ^{ reply(t, nil); });
         }] resume];
+        return;
+    }
+    if ([kind isEqualToString:@"pickFolder"]) {  // cartella (o file) del progetto, o dove cercare le riprese
+        NSOpenPanel* op = [NSOpenPanel openPanel];
+        op.canChooseDirectories = YES;
+        op.canChooseFiles = YES;
+        op.allowsMultipleSelection = NO;
+        op.canCreateDirectories = NO;
+        if (data.length) op.message = data;
+        void (^done)(NSModalResponse) = ^(NSModalResponse r) {
+            NSString* path = r == NSModalResponseOK && op.URL ? op.URL.path : nil;
+            reply(path, nil);
+        };
+        NSWindow* w = self.web.window;
+        if (w) [op beginSheetModalForWindow:w completionHandler:done];
+        else done([op runModal]);
         return;
     }
     if ([kind isEqualToString:@"openUrl"]) {  // solo indirizzi web (sito, PayPal per la donazione)

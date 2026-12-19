@@ -413,8 +413,13 @@ OSStatus SetProperty(void* p, AudioUnitPropertyID id, AudioUnitScope scope, Audi
             std::memset(&s->host, 0, sizeof s->host);
             std::memcpy(&s->host, in, std::min<size_t>(inSize, sizeof s->host));
             break;
+        case kAudioUnitProperty_ContextName: {  // nome della traccia (Logic): da' il nome al MIDI di CORISTA nel progetto
+            CFStringRef n = *(const CFStringRef*)in;
+            char buf[512] = {0};
+            if (n && CFGetTypeID(n) == CFStringGetTypeID() && CFStringGetCString(n, buf, sizeof buf, kCFStringEncodingUTF8)) s->core.setTrackName(buf);
+            break;
+        }
         case kAudioUnitProperty_ShouldAllocateBuffer:
-        case kAudioUnitProperty_ContextName:
             break;
         default: return kAudioUnitErr_InvalidProperty;
     }

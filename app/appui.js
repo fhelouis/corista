@@ -6,13 +6,14 @@
   const A = window.coristaApp, MODK = A.mac ? '⌘' : 'Ctrl+';
   let doc = null, looping = false;
   document.body.classList.add('app');
-  const bar = el('div', 'grp', '<button id="aOpen" class="tx"></button><button id="aSave" class="tx"></button><button id="aExp" class="tx"></button>');
+  const bar = el('div', 'grp', '<button id="aOpen" class="tx"></button><button id="aSave" class="tx"></button><button id="aSaveAs" class="tx"></button><button id="aExp" class="tx"></button>');
   const tr = el('div', 'grp', '<button id="aBack" class="ic">&#9198;</button><button id="aPlay" class="ic">&#9654;</button><button id="aLoop" class="ic">&#128257;&#xFE0E;</button><em id="aTime">0:00.0</em>');
   $('.brand').after(bar, tr);
   const tip = (b, f) => { b.onpointerenter = () => showTip(f(), b); b.onpointerleave = hideTip; };
   tip($('#aOpen'), () => T('Open an audio file or a session', 'Apri un file audio o una sessione') + ' (' + MODK + 'O)');
-  tip($('#aSave'), () => T('Save the session: audio and notes', 'Salva la sessione: audio e note') + ' (' + MODK + 'S)');
-  tip($('#aExp'), () => T('Export the tuned audio as WAV (MIDI: in the File menu)', 'Esporta l\'audio intonato in WAV (MIDI: nel menu File)') + ' (' + MODK + 'E)');
+  tip($('#aSave'), () => T('Save the session (.corista): audio, notes and every change, in one file you can send to anyone', 'Salva la sessione (.corista): audio, note e ogni modifica, in un file solo che puoi mandare a chiunque') + ' (' + MODK + 'S)');
+  tip($('#aSaveAs'), () => T('Save the session with another name or somewhere else', 'Salva la sessione con un altro nome o in un\'altra cartella') + ' (⇧' + MODK + 'S)');
+  tip($('#aExp'), () => T('Export the tuned audio (WAV) or the notes (MIDI)', 'Esporta l\'audio intonato (WAV) o le note (MIDI)') + ' (WAV: ' + MODK + 'E)');
   tip($('#aPlay'), () => T('Play / pause (space)', 'Play / pausa (spazio)'));
   tip($('#aBack'), () => T('Back to the start', 'Torna all\'inizio'));
   tip($('#aLoop'), () => T('Repeat: the selected notes, or the whole file', 'Ripeti: le note scelte, o tutto il file'));
@@ -23,7 +24,7 @@
     const l = selected();
     return l.length ? { a: Math.max(0, Math.min(...l.map(q => q.c.start + q.n.os)) - 0.1), b: Math.max(...l.map(q => q.c.start + q.n.oe)) + 0.1 } : { a: 0 };
   };
-  $('#aOpen').onclick = () => A.open(); $('#aSave').onclick = () => A.save(); $('#aExp').onclick = () => A.exportAs('wav');
+  $('#aOpen').onclick = () => A.open(); $('#aSave').onclick = () => A.save(); $('#aSaveAs').onclick = () => A.saveAs(); $('#aExp').onclick = () => A.exportMenu();
   $('#aPlay').onclick = play; $('#aBack').onclick = () => transport({ cmd: 'seek', t: 0 });
   $('#aLoop').onclick = () => { looping = !looping; $('#aLoop').classList.toggle('on', looping); transport(Object.assign({ cmd: 'loop', on: looping }, loopRange())); };
   // il cursore dell'editor e' anche la posizione di lettura
@@ -53,13 +54,13 @@
     if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; const b = e.querySelector('#aBig'); if (b) b.onclick = () => A.open(); }
     $('#drop').textContent = T('Drop it to open it', 'Lascia qui il file per aprirlo');
     $('#follow').textContent = T('Follow', 'Segui');
-    $('#aOpen').textContent = T('Open', 'Apri'); $('#aSave').textContent = T('Save', 'Salva'); $('#aExp').textContent = T('Export', 'Esporta');
-    $('#aSave').disabled = $('#aExp').disabled = $('#aPlay').disabled = $('#aBack').disabled = $('#aLoop').disabled = !doc;
+    $('#aOpen').textContent = T('Open', 'Apri'); $('#aSave').textContent = T('Save', 'Salva'); $('#aSaveAs').textContent = T('Save as…', 'Salva con nome…'); $('#aExp').textContent = T('Export ▾', 'Esporta ▾');
+    $('#aSave').disabled = $('#aSaveAs').disabled = $('#aExp').disabled = $('#aPlay').disabled = $('#aBack').disabled = $('#aLoop').disabled = !doc;
   };
   const opened = d => { doc = d; layout(); };
   A.onApp(ev => {
     if (ev.ev === 'opened') opened(ev);
-    else if (ev.ev === 'saved') say(T('Saved: ', 'Salvato: ') + ev.path, 6000);
+    else if (ev.ev === 'saved') say(T('Session saved: ', 'Sessione salvata: ') + ev.path, 6000);
   });
   A.doc().then(d => { if (d) opened(d); else layout(); });
   $('#lang').addEventListener('click', () => layout());
